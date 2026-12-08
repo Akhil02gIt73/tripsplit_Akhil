@@ -11,6 +11,7 @@ import {
   Compass,
   Copy,
   Crown,
+  Home,
   Map as MapIcon,
   Megaphone,
   Plus,
@@ -40,6 +41,14 @@ import ExpenseModal from "@/components/ExpenseModal";
 
 type WorkspaceTab = "route" | "expenses" | "group" | "community" | "analysis";
 
+const TAB_LABELS: Record<WorkspaceTab, string> = {
+  route: "Route & Map",
+  expenses: "Expenses",
+  group: "Balances & Group",
+  community: "Notices & Polls",
+  analysis: "Analysis & Settlement",
+};
+
 export default function TripWorkspacePage() {
   const params = useParams<{ id: string }>();
   const tripId = params?.id ?? DEMO_TRIP_ID;
@@ -49,7 +58,25 @@ export default function TripWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("route");
+  const [tabHistory, setTabHistory] = useState<WorkspaceTab[]>([]);
   const [activeMemberId, setActiveMemberId] = useState<string>("");
+
+  const navigateTab = useCallback((nextTab: WorkspaceTab) => {
+    setActiveTab((current) => {
+      if (current === nextTab) return current;
+      setTabHistory((prev) => [...prev.slice(-19), current]);
+      return nextTab;
+    });
+  }, []);
+
+  const handleBackToPreviousTab = useCallback(() => {
+    setTabHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const target = prev[prev.length - 1];
+      setActiveTab(target);
+      return prev.slice(0, -1);
+    });
+  }, []);
   const [focusedTableMemberId, setFocusedTableMemberId] = useState<string | null>(
     null
   );
@@ -123,7 +150,7 @@ export default function TripWorkspacePage() {
         const updated = await dispatchTripAction(tripId, action);
         setTrip(updated);
         if (action.type === "CLOSE_TRIP") {
-          setActiveTab("analysis");
+          navigateTab("analysis");
           notify("ok", "Trip closed! Settlement finalized & post-trip reviews unlocked.");
         } else if (action.type === "ADD_EXPENSE") {
           notify("ok", "Expense logged and synced to all group members.");
@@ -243,14 +270,36 @@ export default function TripWorkspacePage() {
       <header className="no-print sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Brand + Trip Identity */}
-            <div className="flex min-w-0 items-center gap-3">
+            {/* Brand + Trip Identity + Back to Previous Tab */}
+            <div className="flex min-w-0 items-center gap-2.5">
+              {tabHistory.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleBackToPreviousTab}
+                  title={`Return to ${TAB_LABELS[tabHistory[tabHistory.length - 1]]}`}
+                  className="dock-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span className="hidden sm:inline">
+                    {TAB_LABELS[tabHistory[tabHistory.length - 1]]}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Switch tabs to enable Back to previous tab"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-300"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+              )}
               <Link
                 href="/"
-                title="All trips"
+                title="All trips home"
                 className="dock-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <Home className="h-4 w-4" />
               </Link>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -404,7 +453,7 @@ export default function TripWorkspacePage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => navigateTab(tab.id)}
                   className={`dock-btn inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold ${
                     active
                       ? "bg-slate-900 text-white shadow-sm"
@@ -467,7 +516,7 @@ export default function TripWorkspacePage() {
             onAction={handleAction}
             onOpenPersonalTable={(memberId) => {
               setFocusedTableMemberId(memberId);
-              setActiveTab("analysis");
+              navigateTab("analysis");
             }}
           />
         )}

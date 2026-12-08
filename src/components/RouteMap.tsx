@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Expand, Maximize2, Minimize2, Minus, Plus, X } from "lucide-react";
+import { ArrowLeft, Expand, Layers, Maximize2, Minimize2, Minus, Plus, X } from "lucide-react";
 import type { RouteLeg, RouteStop } from "@/lib/types";
 import { TRAVEL_MODE_META } from "@/lib/route";
 import { lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
@@ -15,6 +15,30 @@ interface RouteMapProps {
   onSelectStop?: (stopId: string) => void;
 }
 
+type MapStyleId = "voyager" | "osm" | "topo";
+
+const MAP_STYLES: Record<
+  MapStyleId,
+  { label: string; url: string; attribution: string; subdomains?: string }
+> = {
+  voyager: {
+    label: "Clean Map",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    subdomains: "abcd",
+  },
+  osm: {
+    label: "Street (OSM)",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenStreetMap contributors",
+  },
+  topo: {
+    label: "Terrain",
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap",
+  },
+};
+
 const MIN_ZOOM = 2;
 const MAX_ZOOM = 16;
 
@@ -26,10 +50,12 @@ export default function RouteMap({
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
+  const tileLayerRef = useRef<import("leaflet").TileLayer | null>(null);
   const layerGroupRef = useRef<import("leaflet").LayerGroup | null>(null);
   const boundsRef = useRef<[number, number][]>([]);
   const [zoomLevel, setZoomLevel] = useState(6);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mapStyle, setMapStyle] = useState<MapStyleId>("voyager");
   const [resolvedCoords, setResolvedCoords] = useState<
     Record<string, [number, number]>
   >({});
@@ -126,11 +152,21 @@ export default function RouteMap({
           maxZoom: MAX_ZOOM,
         }).setView([26.4, 75.1], 6);
 
-        // Clean, neutral, high-legibility map tiles (English & international friendly)
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap contributors",
+        const style = MAP_STYLES[mapStyle];
+        tileLayerRef.current = L.tileLayer(style.url, {
+          attribution: style.attribution,
           maxZoom: 18,
+          ...(style.subdomains ? { subdomains: style.subdomains } : {}),
+          crossOrigin: true,
         }).addTo(mapRef.current);
+
+        let errorCount = 0;
+        tileLayerRef.current.on("tileerror", () => {
+          errorCount += 1;
+          if (errorCount === 4 && mapStyle !== "osm") {
+            setMapStyle("osm");
+          }
+        });
 
         // Real metric + imperial distance scale bar on the map
         L.control
@@ -276,6 +312,53 @@ export default function RouteMap({
   }, [stops, legs, selectedStopId, onSelectStop, resolvedCoords]);
 
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.invalidateSize();
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, []);
+
+  // Swap tile layer cleanly whenever the user switches map background style
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    let active = true;
+    import("leaflet").then(({ default: L }) => {
+      if (!active || !mapRef.current) return;
+      if (tileLayerRef.current) {
+        tileLayerRef.current.remove();
+      }
+      const style = MAP_STYLES[mapStyle];
+      tileLayerRef.current = L.tileLayer(style.url, {
+        attribution: style.attribution,
+        maxZoom: 18,
+        ...(style.subdomains ? { subdomains: style.subdomains } : {}),
+        crossOrigin: true,
+      }).addTo(mapRef.current);
+      tileLayerRef.current.bringToBack();
+    });
+    return () => {
+      active = false;
+    };
+  }, [mapStyle]);
+
+  // Keep Leaflet tiles synced with any container resize (fullscreen, sidebar, mobile rotation)
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.invalidateSize({ animate: false });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (mapRef.current) {
         mapRef.current.remove();
@@ -332,15 +415,27 @@ export default function RouteMap({
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">
-            Interactive Route Map{isFullscreen ? " — Fullscreen Planner" : ""}
-          </h3>
-          <p className="text-xs text-slate-500">
-            {mappedCount} of {stops.length} stops · Bilingual labels &amp; live distance scale
-          </p>
+        <div className="flex items-center gap-2.5">
+          {isFullscreen && (
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(false)}
+              className="dock-btn inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Route
+            </button>
+          )}
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Interactive Route Map{isFullscreen ? " — Fullscreen Planner" : ""}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {mappedCount} of {stops.length} stops · Bilingual labels &amp; live distance scale
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
           <span className="inline-flex items-center gap-1 text-emerald-700">
             <span className="h-2 w-2 rounded-full bg-emerald-600" /> Origin
           </span>
@@ -350,6 +445,21 @@ export default function RouteMap({
           <span className="inline-flex items-center gap-1 text-orange-700">
             <span className="h-2 w-2 rounded-full bg-orange-600" /> Destination
           </span>
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
+            <Layers className="h-3 w-3 text-slate-500" />
+            <select
+              aria-label="Map background style"
+              value={mapStyle}
+              onChange={(e) => setMapStyle(e.target.value as MapStyleId)}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none"
+            >
+              {(Object.keys(MAP_STYLES) as MapStyleId[]).map((id) => (
+                <option key={id} value={id}>
+                  {MAP_STYLES[id].label}
+                </option>
+              ))}
+            </select>
+          </div>
           <button
             type="button"
             onClick={() => setIsFullscreen((prev) => !prev)}
@@ -371,14 +481,10 @@ export default function RouteMap({
         </div>
       </div>
 
-      <div className={isFullscreen ? "relative flex-1" : "relative"}>
+      <div className={isFullscreen ? "relative min-h-0 flex-1" : "relative h-[360px] lg:h-[460px]"}>
         <div
           ref={containerRef}
-          className={
-            isFullscreen
-              ? "h-full w-full bg-slate-100"
-              : "h-[360px] w-full bg-slate-100 lg:h-[460px]"
-          }
+          className="absolute inset-0 h-full w-full bg-slate-200"
         />
 
         {/* Interactive Zoom Scale Control (Zoom Out, Continuous Scale Slider, Zoom In, Fit Route, Fullscreen) */}

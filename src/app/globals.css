@@ -46,6 +46,15 @@
 .leaflet-container {
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   z-index: 1;
+  background: #e2e8f0;
+}
+
+/* Prevent Tailwind preflight img { max-width: 100% } from breaking Leaflet map tiles */
+.leaflet-container img,
+.leaflet-tile-pane img,
+.leaflet-pane img {
+  max-width: none !important;
+  max-height: none !important;
 }
 
 .tripsplit-pin {
