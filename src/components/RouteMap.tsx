@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Expand, Maximize2, Minimize2, Minus, Plus, X } from "lucide-react";
 import type { RouteLeg, RouteStop } from "@/lib/types";
 import { TRAVEL_MODE_META } from "@/lib/route";
 import { lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
@@ -29,9 +29,54 @@ export default function RouteMap({
   const layerGroupRef = useRef<import("leaflet").LayerGroup | null>(null);
   const boundsRef = useRef<[number, number][]>([]);
   const [zoomLevel, setZoomLevel] = useState(6);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [resolvedCoords, setResolvedCoords] = useState<
     Record<string, [number, number]>
   >({});
+
+  // Handle Escape key, body scroll lock, and Leaflet tile resize on fullscreen toggle
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+
+    if (isFullscreen) {
+      document.body.style.overflow = "hidden";
+      window.addEventListener("keydown", handleKeyDown);
+    } else {
+      document.body.style.overflow = "";
+    }
+
+    // Force Leaflet to recalculate container dimensions after CSS layout transition
+    const raf = requestAnimationFrame(() => {
+      mapRef.current?.invalidateSize({ animate: false });
+    });
+    const timer = setTimeout(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize({ animate: false });
+      if (boundsRef.current.length >= 2) {
+        import("leaflet").then(({ default: L }) => {
+          if (mapRef.current && boundsRef.current.length >= 2) {
+            mapRef.current.fitBounds(L.latLngBounds(boundsRef.current), {
+              paddingTopLeft: [48, 48],
+              paddingBottomRight: [96, 48],
+              maxZoom: isFullscreen ? 12 : 11,
+            });
+          }
+        });
+      }
+    }, 120);
+
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [isFullscreen]);
 
   // Auto-geocode any stop lacking explicit lat/lng and not in CITY_DIRECTORY
   useEffect(() => {
@@ -263,16 +308,39 @@ export default function RouteMap({
       Boolean(resolvedCoords[s.id])
   ).length;
 
+  const sortedStopsForBar = [...stops].sort((a, b) => a.order - b.order);
+
+  const handleFocusStop = (stop: RouteStop) => {
+    const guide = lookupCityGuide(stop.name);
+    const fallback = resolvedCoords[stop.id];
+    const lat = stop.lat ?? guide?.lat ?? fallback?.[0];
+    const lng = stop.lng ?? guide?.lng ?? fallback?.[1];
+    if (typeof lat === "number" && typeof lng === "number" && mapRef.current) {
+      mapRef.current.flyTo([lat, lng], Math.max(mapRef.current.getZoom(), 9), {
+        duration: 0.6,
+      });
+    }
+    onSelectStop?.(stop.id);
+  };
+
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 flex flex-col bg-white"
+          : "relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft"
+      }
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">Interactive Route Map</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            Interactive Route Map{isFullscreen ? " — Fullscreen Planner" : ""}
+          </h3>
           <p className="text-xs text-slate-500">
             {mappedCount} of {stops.length} stops · Bilingual labels &amp; live distance scale
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-medium">
           <span className="inline-flex items-center gap-1 text-emerald-700">
             <span className="h-2 w-2 rounded-full bg-emerald-600" /> Origin
           </span>
@@ -282,13 +350,38 @@ export default function RouteMap({
           <span className="inline-flex items-center gap-1 text-orange-700">
             <span className="h-2 w-2 rounded-full bg-orange-600" /> Destination
           </span>
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            title={isFullscreen ? "Exit fullscreen (Esc)" : "Expand map to fullscreen"}
+            className="dock-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" />
+                Exit Fullscreen
+              </>
+            ) : (
+              <>
+                <Expand className="h-3.5 w-3.5" />
+                Fullscreen
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      <div className="relative">
-        <div ref={containerRef} className="h-[360px] w-full bg-slate-100 lg:h-[460px]" />
+      <div className={isFullscreen ? "relative flex-1" : "relative"}>
+        <div
+          ref={containerRef}
+          className={
+            isFullscreen
+              ? "h-full w-full bg-slate-100"
+              : "h-[360px] w-full bg-slate-100 lg:h-[460px]"
+          }
+        />
 
-        {/* Interactive Zoom Scale Control (Zoom Out, Continuous Scale Slider, Zoom In, Fit Route) */}
+        {/* Interactive Zoom Scale Control (Zoom Out, Continuous Scale Slider, Zoom In, Fit Route, Fullscreen) */}
         <div className="absolute right-3 top-3 z-[400] flex flex-col items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur">
           <button
             type="button"
@@ -338,12 +431,53 @@ export default function RouteMap({
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
+
+          <button
+            type="button"
+            aria-label={isFullscreen ? "Exit fullscreen" : "Expand fullscreen"}
+            title={isFullscreen ? "Exit fullscreen (Esc)" : "Expand to fullscreen"}
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            className="dock-btn flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-brand-600 hover:text-white"
+          >
+            {isFullscreen ? (
+              <X className="h-3.5 w-3.5" />
+            ) : (
+              <Expand className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
+
+        {/* Fullscreen Quick-Jump Stop Bar along bottom center */}
+        {isFullscreen && sortedStopsForBar.length > 0 && (
+          <div className="absolute bottom-4 left-1/2 z-[400] flex max-w-[90vw] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-lg backdrop-blur">
+            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Jump to stop:
+            </span>
+            {sortedStopsForBar.map((s, idx) => {
+              const bi = resolveStopBilingual(s);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleFocusStop(s)}
+                  className={`dock-btn inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold ${
+                    selectedStopId === s.id
+                      ? "border-brand-500 bg-brand-600 text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-white"
+                  }`}
+                >
+                  <span className="font-mono text-[10px] opacity-80">#{idx + 1}</span>
+                  <span>{bi.combinedLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {mappedCount === 0 && (
         <div className="absolute inset-x-4 bottom-4 rounded-xl bg-white/95 p-3 text-xs text-slate-600 shadow-md backdrop-blur">
-          Add recognized domestic or international cities (e.g. Delhi, Jaipur, Bengaluru, Goa, Tokyo, Dubai, Paris) to plot them on the map.
+          Add recognized domestic or international cities (e.g. Delhi, Jaipur, Bengaluru, Goa, Berlin, Tokyo, Dubai) to plot them on the map.
         </div>
       )}
     </div>
