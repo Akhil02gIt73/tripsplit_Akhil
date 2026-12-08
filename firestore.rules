@@ -1,0 +1,16 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Collaborative trip documents identified by trip ID & joinCode.
+    // Validates core document structure and monotonic version increments.
+    match /tripsplit_trips/{tripId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll([
+        'id', 'name', 'origin', 'destination', 'joinCode', 'members', 'stops', 'legs', 'expenses', 'version'
+      ]) && request.resource.data.version == 1;
+      allow update: if request.resource.data.version >= resource.data.version;
+      allow delete: if false;
+    }
+  }
+}

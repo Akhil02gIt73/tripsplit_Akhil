@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tripsplit
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/trips
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tripsplit-db
+          property: connectionString
+
+databases:
+  - name: tripsplit-db
+    plan: free
+    databaseName: tripsplit
+    user: tripsplit
