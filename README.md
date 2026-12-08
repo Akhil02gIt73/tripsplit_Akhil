@@ -94,10 +94,10 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
 ### 1. Bilingual & Culturally Authentic Multi-Stop Route Experience
 - **Domestic Regional Language Names (State/Region-Accurate):** Domestic destinations automatically display their local regional script and language tag alongside English (e.g., `Delhi · दिल्ली (Hindi)`, `Jaipur · जयपुर (Hindi / Rajasthani)`, `Udaipur · उदयपुर (Mewari / Hindi)`, `Goa · गोंय (Konkani)`, `Mumbai · मुंबई (Marathi)`, `Bengaluru · ಬೆಂಗಳೂರು (Kannada)`, `Chennai · சென்னை (Tamil)`, `Hyderabad · హైదరాబాద్ (Telugu)`, `Kochi · കൊച്ചി (Malayalam)`, `Kolkata · কলকাতা (Bengali)`, `Ahmedabad · અમદાવાદ (Gujarati)`, `Amritsar · ਅੰਮ੍ਰਿਤਸਰ (Punjabi)`, `Bhubaneswar · ଭୁବନେଶ୍ୱର (Odia)`, `Guwahati · গুৱাহাটী (Assamese)`, `Leh · གླེ་ / लेह (Ladakhi / Hindi)`).
 - **International Bilingual Destination Names:** International destinations display clear English names alongside their native regional script (`Tokyo · 東京`, `Kyoto · 京都`, `Dubai · دبي`, `Bangkok · กรุงเทพมหานคร`, `Seoul · 서울`, `Athens · Αθήνα`, `Cairo · القاهرة`, `Beijing · 北京`, `Rome · Roma`, `Munich · München`, `Istanbul · İstanbul`, `Singapore · Singapura · 新加坡 · சிங்கப்பூர்`), plus custom regional name editing on any stop.
-- **Interactive Multi-Stop Leaflet Map with Zoom Scale & Distance Scale:**
-  - Live **metric (`km`) & imperial (`mi`) distance scale bar** directly on the map.
-  - Custom **continuous vertical Zoom Scale Slider (`2x–16x`)** with `+` / `-` buttons, live zoom-level indicator, scroll-wheel zoom, one-click **Fit Route** reset, and an **Expand to Fullscreen** planner view (with `Esc` exit and a floating quick-jump stop bar).
-  - **Worldwide Automatic Geocoding + Custom Coordinates:** Built-in instant `CITY_DIRECTORY` lookup backed by automatic **OpenStreetMap Nominatim** geocoding (`/api/geocode`) with graceful offline fallback — plus optional manual **Latitude / Longitude** inputs and an **Auto-Locate** button when adding or editing any stop, so any city worldwide (e.g. Berlin, Reykjavik, Sydney) plots seamlessly on the map.
+- **Interactive Multi-Stop Leaflet Map with Fullscreen Mode, Zoom Scale & Distance Scale:**
+  - **Fullscreen Interactive Route Map View:** Click **Fullscreen** (top-right of the map or in the zoom bar) to expand the map into a distraction-free fullscreen planner featuring **Street** (`OpenStreetMap`) and **Terrain** (`OpenTopoMap`) background views, a bottom **Quick-Jump Stop Bar** to fly smoothly to any stop, a prominent lower-left **`← Back to Route & Map`** button, top-right **Exit Fullscreen**, and `Esc` key exit.
+  - **Live Zoom & Distance Scales:** Metric (`km`) & imperial (`mi`) distance scale bar directly on the map, paired with a custom **continuous vertical Zoom Scale Slider (`2x–16x`)**, `+` / `-` buttons, scroll-wheel zoom, and one-click **Fit Route** reset.
+  - **Worldwide Automatic Geocoding + Cursor Map Pinpointing:** Built-in instant `CITY_DIRECTORY` lookup backed by automatic **OpenStreetMap Nominatim** geocoding (`/api/geocode`) with graceful offline fallback — plus optional **Latitude / Longitude** inputs, an **Auto-Locate** button, and an adjacent **`Pin on Map`** button that opens an interactive crosshair map picker where users can click anywhere (or drag the pin) to pinpoint any unknown, remote, or custom destination without typing coordinates.
   - Numbered Origin / Stop / Destination pins with anti-overlap label staggering, bilingual popups, color-coded travel-mode polylines, and deterministic Haversine distance & travel-time estimates per leg.
 - **Curated Local Stop Guide (Must-Visit Places, Local Food & Group Tips):** Expandable per-stop travel guide with offline curated intelligence for major domestic and international destinations, plus optional vendor-neutral LLM enhancement (`/api/suggestions`) that falls back gracefully and is **never** used for money calculations.
 
@@ -180,7 +180,7 @@ Every member carries `joinedAt` and optional `leftAt`. For any expense dated `ex
 
 ## Edge Cases Handled (Spec Section 5)
 
-All 9 required edge cases plus all add-on workflows are enforced in code and covered by automated unit tests (`npm test` — **14/14 passing**):
+All 9 required edge cases plus all add-on workflows are enforced in code and covered by automated unit tests (`npm test` — **15/15 passing**):
 
 | # | Scenario | Behaviour Implemented & Tested |
 |---|---|---|
@@ -205,7 +205,7 @@ All 9 required edge cases plus all add-on workflows are enforced in code and cov
   - **Firebase** (`firebase` Firestore + `onSnapshot` Realtime)
   - **PostgreSQL** (`pg` Pool via `DATABASE_URL` + Server-Sent Events `/api/trips/[id]/events`)
   - **Zero-Config Local Server DB** (atomic file-locked JSON persistence + SSE for instant local dev)
-- **Testing:** Vitest (`src/lib/__tests__/finance.test.ts` — 14/14 passing)
+- **Testing:** Vitest (`src/lib/__tests__/finance.test.ts` — 15/15 passing)
 
 ---
 
@@ -221,7 +221,7 @@ git clone <your-github-repo-url>
 cd tripsplit
 cp .env.example .env.local   # Optional: leave blank to use built-in persistent Server DB + SSE
 npm install
-npm test                     # Run all 14 deterministic finance, edge-case & add-on tests
+npm test                     # Run all 15 deterministic finance, edge-case & add-on tests
 npm run dev                  # Starts at http://localhost:3000
 ```
 

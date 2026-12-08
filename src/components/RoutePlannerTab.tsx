@@ -10,6 +10,7 @@ import {
   Car,
   Clock,
   Compass,
+  Crosshair,
   Edit3,
   Footprints,
   Globe2,
@@ -37,6 +38,10 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
       Loading interactive route map…
     </div>
   ),
+});
+
+const MapPinPickerModal = dynamic(() => import("./MapPinPickerModal"), {
+  ssr: false,
 });
 
 interface RoutePlannerTabProps {
@@ -88,6 +93,7 @@ export default function RoutePlannerTab({
     sortedStops[1]?.id ?? sortedStops[0]?.id ?? null
   );
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
+  const [showPinPicker, setShowPinPicker] = useState(false);
   const [expandedGuideId, setExpandedGuideId] = useState<string | null>(
     sortedStops[1]?.id ?? null
   );
@@ -675,7 +681,7 @@ export default function RoutePlannerTab({
       {/* Add / Insert / Edit Stop Modal */}
       {stopForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
@@ -753,8 +759,8 @@ export default function RoutePlannerTab({
                     {geocoding ? "Locating…" : "Auto-Locate"}
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-12 sm:items-end">
+                  <div className="sm:col-span-4">
                     <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       Latitude (-90 to 90)
                     </label>
@@ -771,7 +777,7 @@ export default function RoutePlannerTab({
                       className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-brand-500"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-4">
                     <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       Longitude (-180 to 180)
                     </label>
@@ -787,6 +793,17 @@ export default function RoutePlannerTab({
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-brand-500"
                     />
+                  </div>
+                  <div className="col-span-2 sm:col-span-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowPinPicker(true)}
+                      title="Drop a cursor pin directly on the map for any custom or unknown location"
+                      className="dock-btn flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-600 hover:text-white"
+                    >
+                      <Crosshair className="h-3.5 w-3.5" />
+                      Pin on Map
+                    </button>
                   </div>
                 </div>
                 {geoStatus && (
@@ -883,6 +900,34 @@ export default function RoutePlannerTab({
             </form>
           </div>
         </div>
+      )}
+      {/* Interactive Map Pinpoint Picker Modal */}
+      {stopForm && showPinPicker && (
+        <MapPinPickerModal
+          stopName={stopForm.name}
+          initialLat={
+            stopForm.latStr.trim() && Number.isFinite(Number(stopForm.latStr))
+              ? Number(stopForm.latStr)
+              : undefined
+          }
+          initialLng={
+            stopForm.lngStr.trim() && Number.isFinite(Number(stopForm.lngStr))
+              ? Number(stopForm.lngStr)
+              : undefined
+          }
+          existingStops={sortedStops}
+          onClose={() => setShowPinPicker(false)}
+          onConfirm={(lat, lng) => {
+            setStopForm({
+              ...stopForm,
+              latStr: lat.toFixed(5),
+              lngStr: lng.toFixed(5),
+            });
+            setGeoError(null);
+            setGeoStatus(`Pinpointed on map (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+            setShowPinPicker(false);
+          }}
+        />
       )}
     </div>
   );
