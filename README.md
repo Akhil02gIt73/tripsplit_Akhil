@@ -10,7 +10,7 @@
 
 | Deliverable | Link / Access |
 |---|---|
-| **Live Website URL** | _Replace with your deployed Vercel / Render / Railway / Firebase URL after pushing_ |
+|https://tripsplit-u73l.onrender.com| _Render URL after pushing_ |
 | **Pre-Filled Demo Trip** | Click **"Open Live Demo: Rajasthan Trip"** on the homepage (`/trip/rajasthan-demo-trip`) |
 | **Demo Invite Code** | `RAJ2026` (Join link: `/join/RAJ2026`) |
 | **Multi-User Role Switcher** | Use the **"Acting as:"** selector in the workspace header to switch between **Aman (Trip Admin)**, **Riya (Member)**, **Karan (Member)**, and **Neha (Late Joiner, Day 4)** instantly |
