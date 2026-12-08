@@ -9,14 +9,18 @@ import { lookupCityGuide } from "./travelGuide";
 import { AVATAR_COLORS } from "./demoData";
 import type {
   ActivityEvent,
+  Announcement,
   CurrencyCode,
   ExpenseCategory,
   MemberRole,
   RouteStop,
+  SettlementPayment,
   SplitType,
   TravelMode,
   Trip,
   TripMember,
+  TripPoll,
+  TripReview,
 } from "./types";
 
 export type TripAction =
@@ -62,6 +66,7 @@ export type TripAction =
       payload: {
         insertIndex: number;
         name: string;
+        regionalName?: string;
         arrivalAt: string;
         departureAt: string;
         durationLabel: string;
@@ -76,6 +81,7 @@ export type TripAction =
       payload: {
         stopId: string;
         name: string;
+        regionalName?: string;
         arrivalAt: string;
         departureAt: string;
         durationLabel: string;
@@ -118,6 +124,25 @@ export type TripAction =
       };
     }
   | {
+      type: "UPDATE_EXPENSE";
+      actorId: string;
+      payload: {
+        expenseId: string;
+        title: string;
+        amountMinor: number;
+        category: ExpenseCategory;
+        date: string;
+        paidById: string;
+        splitType: SplitType;
+        participantIds: string[];
+        exactAmountsMinor?: Record<string, number>;
+        weights?: Record<string, number>;
+        isFixedCost: boolean;
+        stopId?: string | null;
+        notes?: string;
+      };
+    }
+  | {
       type: "DELETE_EXPENSE";
       actorId: string;
       payload: { expenseId: string };
@@ -131,6 +156,24 @@ export type TripAction =
       actorId: string;
     }
   | {
+      type: "REQUEST_PAYMENT_APPROVAL";
+      actorId: string;
+      payload: {
+        fromMemberId: string;
+        toMemberId: string;
+        amountMinor: number;
+        referenceNote?: string;
+      };
+    }
+  | {
+      type: "REVIEW_PAYMENT_APPROVAL";
+      actorId: string;
+      payload: {
+        paymentId: string;
+        decision: "approved" | "rejected";
+      };
+    }
+  | {
       type: "TOGGLE_SETTLEMENT_PAYMENT";
       actorId: string;
       payload: {
@@ -138,6 +181,57 @@ export type TripAction =
         toMemberId: string;
         amountMinor: number;
       };
+    }
+  | {
+      type: "ADD_ANNOUNCEMENT";
+      actorId: string;
+      payload: {
+        title: string;
+        message: string;
+        priority: "info" | "important" | "urgent";
+        pinned?: boolean;
+      };
+    }
+  | {
+      type: "DELETE_ANNOUNCEMENT";
+      actorId: string;
+      payload: { announcementId: string };
+    }
+  | {
+      type: "CREATE_POLL";
+      actorId: string;
+      payload: {
+        question: string;
+        description?: string;
+        options: string[];
+      };
+    }
+  | {
+      type: "VOTE_POLL";
+      actorId: string;
+      payload: {
+        pollId: string;
+        optionId: string;
+      };
+    }
+  | {
+      type: "CLOSE_POLL";
+      actorId: string;
+      payload: { pollId: string };
+    }
+  | {
+      type: "ADD_TRIP_REVIEW";
+      actorId: string;
+      payload: {
+        rating: number;
+        comment: string;
+        highlightStop?: string;
+      };
+    }
+  | {
+      type: "TOGGLE_REVIEW_UPVOTE";
+      actorId: string;
+      payload: { reviewId: string };
     };
 
 function uid(prefix: string): string {
@@ -158,7 +252,7 @@ function addActivity(
     timestamp: new Date().toISOString(),
     kind,
   };
-  return [event, ...(trip.activity ?? [])].slice(0, 40);
+  return [event, ...(trip.activity ?? [])].slice(0, 50);
 }
 
 function getActor(trip: Trip, actorId?: string): TripMember {
@@ -177,9 +271,6 @@ function requireAdmin(trip: Trip, actorId: string, actionLabel: string): TripMem
 
 /**
  * Pure, deterministic atomic state transition for any Trip mutation.
- * Because mutations are applied as domain actions against the latest persisted trip,
- * simultaneous edits by two users (e.g., User A adds an expense while User B edits a stop)
- * compose cleanly with zero data loss or corruption (Spec Section 5, Edge Case 7).
  */
 export function applyTripAction(current: Trip, action: TripAction): Trip {
   const now = new Date().toISOString();
@@ -258,7 +349,6 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
         };
       });
 
-      // Ensure at least one Admin always remains
       if (!nextMembers.some((m) => m.role === "admin")) {
         throw new Error("A trip must always have at least one Trip Admin.");
       }
@@ -312,7 +402,8 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
       const guide = lookupCityGuide(name);
       const stopData: Omit<RouteStop, "order"> = {
         id: uid("stop"),
-        name,
+        name: guide ? guide.name : name,
+        regionalName: action.payload.regionalName?.trim() || guide?.regionalName,
         arrivalAt: action.payload.arrivalAt,
         departureAt: action.payload.departureAt,
         durationLabel: action.payload.durationLabel.trim() || "Stopover",
@@ -335,7 +426,7 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
         activity: addActivity(
           base,
           actor.name,
-          `added stop "${name}" at position #${Math.min(action.payload.insertIndex + 1, stops.length)}`,
+          `added stop "${stopData.name}" at position #${Math.min(action.payload.insertIndex + 1, stops.length)}`,
           "route"
         ),
       };
@@ -350,7 +441,13 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
         s.id === action.payload.stopId
           ? {
               ...s,
-              name,
+              name: guide ? guide.name : name,
+              regionalName:
+                action.payload.regionalName !== undefined
+                  ? action.payload.regionalName.trim() || guide?.regionalName
+                  : s.name !== name
+                    ? guide?.regionalName
+                    : s.regionalName,
               arrivalAt: action.payload.arrivalAt,
               departureAt: action.payload.departureAt,
               durationLabel: action.payload.durationLabel.trim(),
@@ -494,6 +591,59 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
       };
     }
 
+    case "UPDATE_EXPENSE": {
+      if (current.status === "closed") {
+        throw new Error("Reopen the trip before editing expenses.");
+      }
+      const actor = getActor(current, action.actorId);
+      const p = action.payload;
+      const existing = current.expenses.find((e) => e.id === p.expenseId);
+      if (!existing) throw new Error("Expense not found.");
+      if (actor.role !== "admin" && existing.createdById !== actor.id && existing.paidById !== actor.id) {
+        throw new Error("Only the Trip Admin, payer, or creator can edit this expense.");
+      }
+      if (!p.title.trim()) throw new Error("Expense title is required.");
+
+      const splits = buildValidatedSplits({
+        amountMinor: p.amountMinor,
+        splitType: p.splitType,
+        participantIds: p.participantIds,
+        exactAmountsMinor: p.exactAmountsMinor,
+        weights: p.weights,
+        members: current.members,
+        expenseDate: p.date,
+        actorRole: actor.role,
+      });
+
+      const updatedExpense = {
+        ...existing,
+        title: p.title.trim(),
+        amountMinor: p.amountMinor,
+        category: p.category,
+        date: p.date,
+        paidById: p.paidById,
+        splitType: p.splitType,
+        splits,
+        isFixedCost: p.isFixedCost,
+        stopId: p.stopId ?? null,
+        notes: p.notes?.trim() || undefined,
+        updatedAt: now,
+      };
+
+      return {
+        ...base,
+        expenses: current.expenses.map((e) =>
+          e.id === existing.id ? updatedExpense : e
+        ),
+        activity: addActivity(
+          base,
+          actor.name,
+          `edited expense "${updatedExpense.title}" (${formatMoney(updatedExpense.amountMinor, current.currency)}, ${updatedExpense.splitType} split)`,
+          "expense"
+        ),
+      };
+    }
+
     case "DELETE_EXPENSE": {
       if (current.status === "closed") {
         throw new Error("Reopen the trip before deleting expenses.");
@@ -541,44 +691,150 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
       };
     }
 
-    case "TOGGLE_SETTLEMENT_PAYMENT": {
+    case "REQUEST_PAYMENT_APPROVAL": {
       const actor = getActor(current, action.actorId);
-      const { fromMemberId, toMemberId, amountMinor } = action.payload;
-      const existing = (current.settlementPayments ?? []).find(
+      const { fromMemberId, toMemberId, amountMinor, referenceNote } = action.payload;
+      const fromName =
+        current.members.find((m) => m.id === fromMemberId)?.name ?? "Member";
+      const toName =
+        current.members.find((m) => m.id === toMemberId)?.name ?? "Member";
+
+      // Remove any previous rejected or pending entry for the exact same transfer
+      const filtered = (current.settlementPayments ?? []).filter(
+        (sp) =>
+          !(
+            sp.fromMemberId === fromMemberId &&
+            sp.toMemberId === toMemberId &&
+            sp.amountMinor === amountMinor &&
+            sp.status !== "approved"
+          )
+      );
+
+      // Prevent duplicate request if already approved
+      const alreadyApproved = filtered.some(
         (sp) =>
           sp.fromMemberId === fromMemberId &&
           sp.toMemberId === toMemberId &&
-          sp.amountMinor === amountMinor
+          sp.amountMinor === amountMinor &&
+          (sp.status ?? "approved") === "approved"
+      );
+      if (alreadyApproved) {
+        return base;
+      }
+
+      const newReq: SettlementPayment = {
+        id: uid("payreq"),
+        fromMemberId,
+        toMemberId,
+        amountMinor,
+        status: "pending_approval",
+        requestedById: actor.id,
+        requestedAt: now,
+        referenceNote: referenceNote?.trim() || undefined,
+      };
+
+      return {
+        ...base,
+        settlementPayments: [...filtered, newReq],
+        activity: addActivity(
+          base,
+          actor.name,
+          `sent payment approval request: ${fromName} → ${toName} (${formatMoney(amountMinor, current.currency)})`,
+          "settlement"
+        ),
+      };
+    }
+
+    case "REVIEW_PAYMENT_APPROVAL": {
+      const actor = requireAdmin(current, action.actorId, "approve or reject payment requests");
+      const target = (current.settlementPayments ?? []).find(
+        (sp) => sp.id === action.payload.paymentId
+      );
+      if (!target) throw new Error("Payment approval request not found.");
+
+      const fromName =
+        current.members.find((m) => m.id === target.fromMemberId)?.name ?? "Member";
+      const toName =
+        current.members.find((m) => m.id === target.toMemberId)?.name ?? "Member";
+
+      const nextPayments: SettlementPayment[] = (current.settlementPayments ?? []).map((sp) =>
+        sp.id === target.id
+          ? {
+              ...sp,
+              status: action.payload.decision,
+              reviewedById: actor.id,
+              reviewedAt: now,
+              markedPaidAt: action.payload.decision === "approved" ? now : undefined,
+              markedById: action.payload.decision === "approved" ? actor.id : undefined,
+            }
+          : sp
+      );
+
+      return {
+        ...base,
+        settlementPayments: nextPayments,
+        activity: addActivity(
+          base,
+          actor.name,
+          `${action.payload.decision} payment ${fromName} → ${toName} (${formatMoney(target.amountMinor, current.currency)})`,
+          "settlement"
+        ),
+      };
+    }
+
+    case "TOGGLE_SETTLEMENT_PAYMENT": {
+      const actor = requireAdmin(current, action.actorId, "directly mark settlements as paid");
+      const { fromMemberId, toMemberId, amountMinor } = action.payload;
+      const existingApproved = (current.settlementPayments ?? []).find(
+        (sp) =>
+          sp.fromMemberId === fromMemberId &&
+          sp.toMemberId === toMemberId &&
+          sp.amountMinor === amountMinor &&
+          (sp.status ?? "approved") === "approved"
       );
       const fromName =
         current.members.find((m) => m.id === fromMemberId)?.name ?? "Member";
       const toName =
         current.members.find((m) => m.id === toMemberId)?.name ?? "Member";
 
-      if (existing) {
+      if (existingApproved) {
         return {
           ...base,
           settlementPayments: current.settlementPayments.filter(
-            (sp) => sp.id !== existing.id
+            (sp) => sp.id !== existingApproved.id
           ),
           activity: addActivity(
             base,
             actor.name,
-            `marked settlement ${fromName} → ${toName} as pending`,
+            `marked settlement ${fromName} → ${toName} as unpaid`,
             "settlement"
           ),
         };
       }
 
+      const cleaned = (current.settlementPayments ?? []).filter(
+        (sp) =>
+          !(
+            sp.fromMemberId === fromMemberId &&
+            sp.toMemberId === toMemberId &&
+            sp.amountMinor === amountMinor
+          )
+      );
+
       return {
         ...base,
         settlementPayments: [
-          ...(current.settlementPayments ?? []),
+          ...cleaned,
           {
             id: uid("settle"),
             fromMemberId,
             toMemberId,
             amountMinor,
+            status: "approved",
+            requestedById: actor.id,
+            requestedAt: now,
+            reviewedById: actor.id,
+            reviewedAt: now,
             markedPaidAt: now,
             markedById: actor.id,
           },
@@ -586,8 +842,165 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
         activity: addActivity(
           base,
           actor.name,
-          `confirmed settlement payment: ${fromName} paid ${toName} ${formatMoney(amountMinor, current.currency)}`,
+          `approved & marked paid: ${fromName} → ${toName} (${formatMoney(amountMinor, current.currency)})`,
           "settlement"
+        ),
+      };
+    }
+
+    case "ADD_ANNOUNCEMENT": {
+      const actor = requireAdmin(current, action.actorId, "post trip announcements");
+      const title = action.payload.title.trim();
+      const message = action.payload.message.trim();
+      if (!title || !message) {
+        throw new Error("Announcement title and message are required.");
+      }
+      const ann: Announcement = {
+        id: uid("ann"),
+        title,
+        message,
+        priority: action.payload.priority,
+        pinned: Boolean(action.payload.pinned),
+        createdById: actor.id,
+        createdAt: now,
+      };
+      return {
+        ...base,
+        announcements: [ann, ...(current.announcements ?? [])],
+        activity: addActivity(base, actor.name, `posted announcement: "${title}"`, "community"),
+      };
+    }
+
+    case "DELETE_ANNOUNCEMENT": {
+      const actor = requireAdmin(current, action.actorId, "delete announcements");
+      return {
+        ...base,
+        announcements: (current.announcements ?? []).filter(
+          (a) => a.id !== action.payload.announcementId
+        ),
+        activity: addActivity(base, actor.name, "removed an announcement", "community"),
+      };
+    }
+
+    case "CREATE_POLL": {
+      const actor = getActor(current, action.actorId);
+      const question = action.payload.question.trim();
+      const cleanOptions = action.payload.options
+        .map((o) => o.trim())
+        .filter(Boolean);
+      if (!question) throw new Error("Poll question is required.");
+      if (cleanOptions.length < 2) {
+        throw new Error("A poll must have at least 2 options.");
+      }
+      const poll: TripPoll = {
+        id: uid("poll"),
+        question,
+        description: action.payload.description?.trim() || undefined,
+        options: cleanOptions.map((label) => ({
+          id: uid("opt"),
+          label,
+          voterIds: [],
+        })),
+        status: "open",
+        createdById: actor.id,
+        createdAt: now,
+      };
+      return {
+        ...base,
+        polls: [poll, ...(current.polls ?? [])],
+        activity: addActivity(base, actor.name, `created poll: "${question}"`, "community"),
+      };
+    }
+
+    case "VOTE_POLL": {
+      const actor = getActor(current, action.actorId);
+      const target = (current.polls ?? []).find((p) => p.id === action.payload.pollId);
+      if (!target) throw new Error("Poll not found.");
+      if (target.status === "closed") {
+        throw new Error("This poll is closed for voting.");
+      }
+      const nextPolls = (current.polls ?? []).map((p) => {
+        if (p.id !== target.id) return p;
+        return {
+          ...p,
+          options: p.options.map((opt) => {
+            const withoutActor = opt.voterIds.filter((id) => id !== actor.id);
+            if (opt.id === action.payload.optionId) {
+              return { ...opt, voterIds: [...withoutActor, actor.id] };
+            }
+            return { ...opt, voterIds: withoutActor };
+          }),
+        };
+      });
+      return {
+        ...base,
+        polls: nextPolls,
+        activity: addActivity(base, actor.name, `voted in "${target.question}"`, "community"),
+      };
+    }
+
+    case "CLOSE_POLL": {
+      const actor = requireAdmin(current, action.actorId, "close voting polls");
+      const target = (current.polls ?? []).find((p) => p.id === action.payload.pollId);
+      if (!target) throw new Error("Poll not found.");
+      return {
+        ...base,
+        polls: (current.polls ?? []).map((p) =>
+          p.id === target.id ? { ...p, status: "closed" } : p
+        ),
+        activity: addActivity(base, actor.name, `closed poll "${target.question}"`, "community"),
+      };
+    }
+
+    case "ADD_TRIP_REVIEW": {
+      if (current.status !== "closed") {
+        throw new Error("Trip reviews can be posted once the trip is closed.");
+      }
+      const actor = getActor(current, action.actorId);
+      const comment = action.payload.comment.trim();
+      if (!comment) throw new Error("Please write a short comment for your trip review.");
+      const rating = Math.max(1, Math.min(5, Math.round(action.payload.rating || 5)));
+
+      const review: TripReview = {
+        id: uid("rev"),
+        authorId: actor.id,
+        rating,
+        comment,
+        highlightStop: action.payload.highlightStop?.trim() || undefined,
+        upvoterIds: [],
+        createdAt: now,
+      };
+
+      return {
+        ...base,
+        reviews: [review, ...(current.reviews ?? [])],
+        activity: addActivity(
+          base,
+          actor.name,
+          `posted a ${rating}★ post-trip review`,
+          "review"
+        ),
+      };
+    }
+
+    case "TOGGLE_REVIEW_UPVOTE": {
+      const actor = getActor(current, action.actorId);
+      const target = (current.reviews ?? []).find(
+        (r) => r.id === action.payload.reviewId
+      );
+      if (!target) throw new Error("Review not found.");
+      const hasUpvoted = target.upvoterIds.includes(actor.id);
+      return {
+        ...base,
+        reviews: (current.reviews ?? []).map((r) =>
+          r.id === target.id
+            ? {
+                ...r,
+                upvoterIds: hasUpvoted
+                  ? r.upvoterIds.filter((id) => id !== actor.id)
+                  : [...r.upvoterIds, actor.id],
+              }
+            : r
         ),
       };
     }

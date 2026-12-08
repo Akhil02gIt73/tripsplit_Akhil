@@ -89,6 +89,7 @@ export function createRajasthanDemoTrip(): Trip {
       {
         id: "stop_delhi",
         name: "Delhi",
+        regionalName: "दिल्ली",
         order: 0,
         arrivalAt: "2026-12-01T06:00",
         departureAt: "2026-12-01T06:30",
@@ -100,6 +101,7 @@ export function createRajasthanDemoTrip(): Trip {
       {
         id: "stop_jaipur",
         name: "Jaipur",
+        regionalName: "जयपुर",
         order: 1,
         arrivalAt: "2026-12-01T11:00",
         departureAt: "2026-12-03T09:00",
@@ -111,6 +113,7 @@ export function createRajasthanDemoTrip(): Trip {
       {
         id: "stop_ajmer",
         name: "Ajmer",
+        regionalName: "अजमेर",
         order: 2,
         arrivalAt: "2026-12-03T11:30",
         departureAt: "2026-12-03T16:30",
@@ -122,6 +125,7 @@ export function createRajasthanDemoTrip(): Trip {
       {
         id: "stop_pushkar",
         name: "Pushkar",
+        regionalName: "पुष्कर",
         order: 3,
         arrivalAt: "2026-12-03T17:15",
         departureAt: "2026-12-05T07:30",
@@ -133,6 +137,7 @@ export function createRajasthanDemoTrip(): Trip {
       {
         id: "stop_udaipur",
         name: "Udaipur",
+        regionalName: "उदयपुर",
         order: 4,
         arrivalAt: "2026-12-05T13:30",
         departureAt: "2026-12-06T19:00",
@@ -337,6 +342,76 @@ export function createRajasthanDemoTrip(): Trip {
       },
     ],
     settlementPayments: [],
+    announcements: [
+      {
+        id: "ann_1",
+        title: "Day 1 Train Boarding — New Delhi Platform 1",
+        message:
+          "Please reach NDLS by 05:50 AM sharp for 12015 Ajmer Shatabdi Express (Coach C4). Carry a valid government ID for ticket verification.",
+        priority: "urgent",
+        pinned: true,
+        createdById: "mem_aman",
+        createdAt: "2026-12-01T05:00:00.000Z",
+      },
+      {
+        id: "ann_2",
+        title: "Neha Joins at Pushkar on Day 4",
+        message:
+          "Neha's bus reaches Pushkar at 09:00 AM on Dec 4. Earlier Jaipur & Ajmer expenses remain excluded from her share automatically.",
+        priority: "important",
+        pinned: false,
+        createdById: "mem_aman",
+        createdAt: "2026-12-03T18:00:00.000Z",
+      },
+    ],
+    polls: [
+      {
+        id: "poll_1",
+        question: "Where should we host our Day 6 farewell dinner in Udaipur?",
+        description: "Vote before 5 PM so we can reserve a lakeside table for all four.",
+        options: [
+          {
+            id: "opt_ambrai",
+            label: "Ambrai Ghat Lakeside Restaurant",
+            voterIds: ["mem_aman", "mem_riya"],
+          },
+          {
+            id: "opt_upre",
+            label: "Upré Rooftop Terrace (Lake Pichola View)",
+            voterIds: ["mem_neha"],
+          },
+          {
+            id: "opt_natraj",
+            label: "Traditional Rajasthani Thali at Natraj",
+            voterIds: ["mem_karan"],
+          },
+        ],
+        status: "open",
+        createdById: "mem_aman",
+        createdAt: "2026-12-05T10:00:00.000Z",
+      },
+      {
+        id: "poll_2",
+        question: "Day 5 Udaipur Morning Activity",
+        description: "Pick our main morning outing before the sunset boat ride.",
+        options: [
+          {
+            id: "opt_palace",
+            label: "City Palace Guided Tour + Crystal Gallery",
+            voterIds: ["mem_aman", "mem_riya", "mem_karan"],
+          },
+          {
+            id: "opt_monsoon",
+            label: "Sajjangarh Monsoon Palace Hike",
+            voterIds: ["mem_neha"],
+          },
+        ],
+        status: "closed",
+        createdById: "mem_aman",
+        createdAt: "2026-12-04T20:00:00.000Z",
+      },
+    ],
+    reviews: [],
     activity: [
       {
         id: "act_1",

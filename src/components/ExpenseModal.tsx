@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bed,
   Car,
   Check,
   Compass,
+  Edit3,
   Lock,
   Receipt,
   ShieldAlert,
@@ -21,11 +22,13 @@ import {
   computeEqualSplits,
   computeWeightedSplits,
   formatMoney,
+  fromMinorUnits,
   getDefaultEligibleMemberIds,
   getMemberEligibility,
   toMinorUnits,
 } from "@/lib/finance";
 import type {
+  Expense,
   ExpenseCategory,
   SplitType,
   Trip,
@@ -37,6 +40,8 @@ interface ExpenseModalProps {
   trip: Trip;
   activeMember: TripMember;
   busy: boolean;
+  /** When provided, the modal opens in Edit mode pre-populated with all saved expense parameters */
+  editingExpense?: Expense | null;
   onClose: () => void;
   onSubmit: (action: TripAction) => Promise<void>;
 }
@@ -71,38 +76,83 @@ export default function ExpenseModal({
   trip,
   activeMember,
   busy,
+  editingExpense,
   onClose,
   onSubmit,
 }: ExpenseModalProps) {
+  const isEditing = Boolean(editingExpense);
   const defaultDate =
-    trip.endDate && trip.startDate
+    editingExpense?.date ||
+    (trip.endDate && trip.startDate
       ? trip.endDate
-      : new Date().toISOString().slice(0, 10);
+      : new Date().toISOString().slice(0, 10));
 
-  const [title, setTitle] = useState("");
-  const [amountStr, setAmountStr] = useState("");
-  const [category, setCategory] = useState<ExpenseCategory>("food");
-  const [date, setDate] = useState(defaultDate);
-  const [paidById, setPaidById] = useState(activeMember.id);
-  const [splitType, setSplitType] = useState<SplitType>("equal");
-  const [isFixedCost, setIsFixedCost] = useState(false);
-  const [stopId, setStopId] = useState<string>("");
-  const [notes, setNotes] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    getDefaultEligibleMemberIds(trip.members, defaultDate)
+  const [title, setTitle] = useState(editingExpense?.title ?? "");
+  const [amountStr, setAmountStr] = useState(
+    editingExpense ? String(fromMinorUnits(editingExpense.amountMinor)) : ""
   );
-  const [exactInputs, setExactInputs] = useState<Record<string, string>>({});
-  const [weightInputs, setWeightInputs] = useState<Record<string, string>>({});
+  const [category, setCategory] = useState<ExpenseCategory>(
+    editingExpense?.category ?? "food"
+  );
+  const [date, setDate] = useState(defaultDate);
+  const [paidById, setPaidById] = useState(
+    editingExpense?.paidById ?? activeMember.id
+  );
+  const [splitType, setSplitType] = useState<SplitType>(
+    editingExpense?.splitType ?? "equal"
+  );
+  const [isFixedCost, setIsFixedCost] = useState(
+    editingExpense?.isFixedCost ?? false
+  );
+  const [stopId, setStopId] = useState<string>(editingExpense?.stopId ?? "");
+  const [notes, setNotes] = useState(editingExpense?.notes ?? "");
+
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    editingExpense
+      ? editingExpense.splits.map((s) => s.memberId)
+      : getDefaultEligibleMemberIds(trip.members, defaultDate)
+  );
+
+  const [exactInputs, setExactInputs] = useState<Record<string, string>>(() => {
+    if (!editingExpense) return {};
+    const out: Record<string, string> = {};
+    for (const s of editingExpense.splits) {
+      out[s.memberId] = String(fromMinorUnits(s.amountMinor));
+    }
+    return out;
+  });
+
+  const [weightInputs, setWeightInputs] = useState<Record<string, string>>(() => {
+    if (!editingExpense) return {};
+    const out: Record<string, string> = {};
+    for (const s of editingExpense.splits) {
+      if (s.rawValue !== undefined) {
+        out[s.memberId] = String(s.rawValue);
+      } else if (editingExpense.splitType === "percentage" && editingExpense.amountMinor > 0) {
+        out[s.memberId] = (
+          (s.amountMinor / editingExpense.amountMinor) *
+          100
+        ).toFixed(1);
+      } else {
+        out[s.memberId] = "1";
+      }
+    }
+    return out;
+  });
+
   const [error, setError] = useState<string | null>(null);
+  const initialDateRef = useRef(defaultDate);
 
   const isAdmin = activeMember.role === "admin";
   const currencySymbol = CURRENCY_META[trip.currency]?.symbol ?? "₹";
 
-  // Automatically update eligible participants whenever the expense date changes!
+  // Automatically refresh default eligible participants when the user changes the date
+  // (preserves existing saved splits on initial mount when editing an expense!)
   useEffect(() => {
+    if (isEditing && date === initialDateRef.current) return;
     const eligible = getDefaultEligibleMemberIds(trip.members, date);
     setSelectedIds(eligible);
-  }, [date, trip.members]);
+  }, [date, trip.members, isEditing]);
 
   const amountMinor = useMemo(() => {
     const num = Number.parseFloat(amountStr);
@@ -156,7 +206,6 @@ export default function ExpenseModal({
           hint: "100% allocated with exact rounding",
         };
       }
-      // shares
       const entries = selectedIds.map((id) => ({
         memberId: id,
         weight: Number.parseFloat(weightInputs[id] || "1") || 0,
@@ -218,28 +267,41 @@ export default function ExpenseModal({
       }
     }
 
+    const basePayload = {
+      title: title.trim(),
+      amountMinor,
+      category,
+      date,
+      paidById,
+      splitType,
+      participantIds: selectedIds,
+      exactAmountsMinor: splitType === "exact" ? exactAmountsMinor : undefined,
+      weights:
+        splitType === "percentage" || splitType === "shares"
+          ? weights
+          : undefined,
+      isFixedCost,
+      stopId: stopId || null,
+      notes: notes.trim() || undefined,
+    };
+
     try {
-      await onSubmit({
-        type: "ADD_EXPENSE",
-        actorId: activeMember.id,
-        payload: {
-          title: title.trim(),
-          amountMinor,
-          category,
-          date,
-          paidById,
-          splitType,
-          participantIds: selectedIds,
-          exactAmountsMinor: splitType === "exact" ? exactAmountsMinor : undefined,
-          weights:
-            splitType === "percentage" || splitType === "shares"
-              ? weights
-              : undefined,
-          isFixedCost,
-          stopId: stopId || null,
-          notes: notes.trim() || undefined,
-        },
-      });
+      if (editingExpense) {
+        await onSubmit({
+          type: "UPDATE_EXPENSE",
+          actorId: activeMember.id,
+          payload: {
+            expenseId: editingExpense.id,
+            ...basePayload,
+          },
+        });
+      } else {
+        await onSubmit({
+          type: "ADD_EXPENSE",
+          actorId: activeMember.id,
+          payload: basePayload,
+        });
+      }
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save expense.");
@@ -252,12 +314,16 @@ export default function ExpenseModal({
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-              <Receipt className="h-5 w-5" />
+              {isEditing ? <Edit3 className="h-5 w-5" /> : <Receipt className="h-5 w-5" />}
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Quick Add Expense</h3>
+              <h3 className="text-lg font-bold text-slate-900">
+                {isEditing ? "Edit Saved Expense" : "Quick Add Expense"}
+              </h3>
               <p className="text-xs text-slate-500">
-                Late-joiner & early-leaver eligibility updates automatically by date
+                {isEditing
+                  ? "Modify any detail, category, payer, fixed-cost flag, or split type — balances recalculate automatically"
+                  : "Any member can pay for the group · Late-joiner & early-leaver eligibility updates by date"}
               </p>
             </div>
           </div>
@@ -316,12 +382,12 @@ export default function ExpenseModal({
             </div>
           </div>
 
-          {/* Row 2: Category Icon Grid */}
+          {/* Row 2: Category Icon Grid with restrained dock hover */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Category
             </label>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <div className="dock-group grid grid-cols-3 gap-2 sm:grid-cols-6">
               {CATEGORIES.map((cat) => {
                 const meta = CATEGORY_META[cat];
                 const active = category === cat;
@@ -330,7 +396,7 @@ export default function ExpenseModal({
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition ${
+                    className={`dock-btn flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold ${
                       active
                         ? `${meta.bgClass} ${meta.textClass} ring-2 ring-brand-200`
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -417,13 +483,13 @@ export default function ExpenseModal({
               <label className="text-xs font-semibold text-slate-700">
                 Split Among ({selectedIds.length} selected)
               </label>
-              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+              <div className="dock-group inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
                 {(["equal", "exact", "percentage", "shares"] as SplitType[]).map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setSplitType(st)}
-                    className={`rounded-lg px-2.5 py-1 capitalize transition ${
+                    className={`dock-btn rounded-lg px-2.5 py-1 capitalize ${
                       splitType === st
                         ? "bg-white text-brand-700 shadow-sm"
                         : "text-slate-500 hover:text-slate-800"
@@ -435,7 +501,7 @@ export default function ExpenseModal({
               </div>
             </div>
 
-            {/* Participant Rows with Late-Joiner / Early-Leaver Logic */}
+            {/* Participant Rows */}
             <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5">
               {trip.members.map((m) => {
                 const elig = getMemberEligibility(m, date);
@@ -504,7 +570,7 @@ export default function ExpenseModal({
                       </div>
                     </button>
 
-                    {/* Right side: Exact / % / Shares input or Equal live preview */}
+                    {/* Split Inputs / Preview */}
                     <div className="flex items-center gap-2">
                       {checked && splitType === "exact" && (
                         <input
@@ -614,9 +680,13 @@ export default function ExpenseModal({
             <button
               type="submit"
               disabled={busy || !preview.valid}
-              className="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50"
+              className="dock-btn rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
             >
-              {busy ? "Saving…" : "Save Expense"}
+              {busy
+                ? "Saving…"
+                : isEditing
+                  ? "Update Expense"
+                  : "Save Expense"}
             </button>
           </div>
         </form>

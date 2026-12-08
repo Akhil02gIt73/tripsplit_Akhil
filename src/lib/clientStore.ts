@@ -139,7 +139,8 @@ function buildLocalTrip(input: CreateTripInput): Trip {
     const guide = lookupCityGuide(name);
     return {
       id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      name,
+      name: guide ? guide.name : name,
+      regionalName: guide?.regionalName,
       order: idx,
       arrivalAt: `${input.startDate}T09:00`,
       departureAt: `${input.endDate}T18:00`,
@@ -181,6 +182,9 @@ function buildLocalTrip(input: CreateTripInput): Trip {
     legs: reconcileLegs(stops, [], "car"),
     expenses: [],
     settlementPayments: [],
+    announcements: [],
+    polls: [],
+    reviews: [],
     activity: [
       {
         id: `act_${Date.now().toString(36)}`,

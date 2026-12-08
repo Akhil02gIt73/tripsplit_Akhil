@@ -6,12 +6,16 @@ import type {
   ExpenseCategory,
   ExpenseSplit,
   MemberBalance,
+  PersonalisedPaymentRow,
+  RouteStop,
+  SettlementPayment,
   SettlementTransfer,
   SplitType,
   Trip,
   TripAnalysis,
   TripMember,
 } from "./types";
+import { resolveStopBilingual } from "./travelGuide";
 
 export const CURRENCY_META: Record<
   CurrencyCode,
@@ -405,13 +409,19 @@ export function computeMemberBalances(trip: Trip): MemberBalance[] {
   const paidMap = new Map<string, number>();
   const consumedMap = new Map<string, number>();
   const countMap = new Map<string, number>();
-  const settledAdjustmentMap = new Map<string, number>();
+  const approvedPaidOutMap = new Map<string, number>();
+  const approvedReceivedMap = new Map<string, number>();
+  const pendingOutgoingMap = new Map<string, number>();
+  const pendingIncomingMap = new Map<string, number>();
 
   for (const m of trip.members) {
     paidMap.set(m.id, 0);
     consumedMap.set(m.id, 0);
     countMap.set(m.id, 0);
-    settledAdjustmentMap.set(m.id, 0);
+    approvedPaidOutMap.set(m.id, 0);
+    approvedReceivedMap.set(m.id, 0);
+    pendingOutgoingMap.set(m.id, 0);
+    pendingIncomingMap.set(m.id, 0);
   }
 
   for (const exp of trip.expenses) {
@@ -429,24 +439,37 @@ export function computeMemberBalances(trip: Trip): MemberBalance[] {
     }
   }
 
-  // Account for already-recorded settlement payments (debtor pays creditor =>
-  // debtor's net increases toward 0, creditor's net decreases toward 0)
+  // Track Admin-approved settlement payments separately from Pending Approval requests
   for (const p of trip.settlementPayments ?? []) {
-    settledAdjustmentMap.set(
-      p.fromMemberId,
-      (settledAdjustmentMap.get(p.fromMemberId) ?? 0) + p.amountMinor
-    );
-    settledAdjustmentMap.set(
-      p.toMemberId,
-      (settledAdjustmentMap.get(p.toMemberId) ?? 0) - p.amountMinor
-    );
+    const status = p.status ?? "approved";
+    if (status === "approved") {
+      approvedPaidOutMap.set(
+        p.fromMemberId,
+        (approvedPaidOutMap.get(p.fromMemberId) ?? 0) + p.amountMinor
+      );
+      approvedReceivedMap.set(
+        p.toMemberId,
+        (approvedReceivedMap.get(p.toMemberId) ?? 0) + p.amountMinor
+      );
+    } else if (status === "pending_approval") {
+      pendingOutgoingMap.set(
+        p.fromMemberId,
+        (pendingOutgoingMap.get(p.fromMemberId) ?? 0) + p.amountMinor
+      );
+      pendingIncomingMap.set(
+        p.toMemberId,
+        (pendingIncomingMap.get(p.toMemberId) ?? 0) + p.amountMinor
+      );
+    }
   }
 
   return trip.members.map((m) => {
     const paidMinor = paidMap.get(m.id) ?? 0;
     const consumedMinor = consumedMap.get(m.id) ?? 0;
     const netMinor = paidMinor - consumedMinor;
-    const remainingNetMinor = netMinor + (settledAdjustmentMap.get(m.id) ?? 0);
+    const approvedPaidOutMinor = approvedPaidOutMap.get(m.id) ?? 0;
+    const approvedReceivedMinor = approvedReceivedMap.get(m.id) ?? 0;
+    const remainingNetMinor = netMinor + approvedPaidOutMinor - approvedReceivedMinor;
     return {
       memberId: m.id,
       memberName: m.name,
@@ -459,9 +482,161 @@ export function computeMemberBalances(trip: Trip): MemberBalance[] {
       consumedMinor,
       netMinor,
       remainingNetMinor,
+      approvedPaidOutMinor,
+      approvedReceivedMinor,
+      pendingOutgoingMinor: pendingOutgoingMap.get(m.id) ?? 0,
+      pendingIncomingMinor: pendingIncomingMap.get(m.id) ?? 0,
       expenseCount: countMap.get(m.id) ?? 0,
     };
   });
+}
+
+/**
+ * Find the latest payment approval record matching a settlement transfer.
+ */
+export function findSettlementPaymentRecord(
+  payments: SettlementPayment[] | undefined,
+  fromMemberId: string,
+  toMemberId: string,
+  amountMinor: number
+): SettlementPayment | undefined {
+  if (!payments) return undefined;
+  return [...payments]
+    .reverse()
+    .find(
+      (sp) =>
+        sp.fromMemberId === fromMemberId &&
+        sp.toMemberId === toMemberId &&
+        sp.amountMinor === amountMinor
+    );
+}
+
+/**
+ * Compute a personalised "Who Pays How Much to Whom" data table for a specific member,
+ * combining the minimised settlement plan with raw pairwise expense context and approval status.
+ */
+export function computePersonalisedSettlementTable(
+  trip: Trip,
+  analysis: TripAnalysis,
+  memberId: string
+): PersonalisedPaymentRow[] {
+  const memberMap = new Map(trip.members.map((m) => [m.id, m]));
+
+  // Compute raw pairwise net between `memberId` and every other member across expenses:
+  // positive => counterparty owes memberId; negative => memberId owes counterparty
+  const pairwiseMap = new Map<string, number>();
+  for (const exp of trip.expenses) {
+    if (exp.paidById === memberId) {
+      for (const s of exp.splits) {
+        if (s.memberId === memberId) continue;
+        pairwiseMap.set(
+          s.memberId,
+          (pairwiseMap.get(s.memberId) ?? 0) + s.amountMinor
+        );
+      }
+    } else {
+      const mySplit = exp.splits.find((s) => s.memberId === memberId);
+      if (mySplit && mySplit.amountMinor > 0) {
+        pairwiseMap.set(
+          exp.paidById,
+          (pairwiseMap.get(exp.paidById) ?? 0) - mySplit.amountMinor
+        );
+      }
+    }
+  }
+
+  const rows: PersonalisedPaymentRow[] = [];
+  for (const t of analysis.settlements) {
+    if (t.fromMemberId !== memberId && t.toMemberId !== memberId) continue;
+    const isPayer = t.fromMemberId === memberId;
+    const counterpartyId = isPayer ? t.toMemberId : t.fromMemberId;
+    const counterparty = memberMap.get(counterpartyId);
+    const paymentRecord = findSettlementPaymentRecord(
+      trip.settlementPayments,
+      t.fromMemberId,
+      t.toMemberId,
+      t.amountMinor
+    );
+    rows.push({
+      counterpartyId,
+      counterpartyName: counterparty?.name ?? counterpartyId,
+      counterpartyColor: counterparty?.avatarColor ?? "#64748b",
+      direction: isPayer ? "you_pay" : "pays_you",
+      amountMinor: t.amountMinor,
+      rawPairwiseMinor: pairwiseMap.get(counterpartyId) ?? 0,
+      approvalStatus: paymentRecord ? paymentRecord.status ?? "approved" : "unpaid",
+      paymentRecord,
+    });
+  }
+
+  return rows.sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
+/**
+ * Full-parameter expense search helper:
+ * Splits search query into whitespace tokens (AND logic) and matches each token
+ * against ANY parameter inside an expense (title, notes, amount, split amounts,
+ * category, date, payer, participants, split type, fixed/regular flag, stop
+ * English + regional names, creator, and admin override status).
+ */
+export function matchesExpenseSearch(
+  exp: Expense,
+  rawQuery: string,
+  memberMap: Map<string, TripMember>,
+  stopMap: Map<string, RouteStop>,
+  currency: CurrencyCode
+): boolean {
+  const trimmed = rawQuery.trim().toLowerCase();
+  if (!trimmed) return true;
+
+  const payer = memberMap.get(exp.paidById);
+  const creator = memberMap.get(exp.createdById);
+  const stop = exp.stopId ? stopMap.get(exp.stopId) : undefined;
+  const stopBilingual = stop ? resolveStopBilingual(stop) : null;
+  const catMeta = CATEGORY_META[exp.category] ?? CATEGORY_META.other;
+
+  const majorStr = fromMinorUnits(exp.amountMinor).toFixed(2);
+  const majorInt = String(Math.round(fromMinorUnits(exp.amountMinor)));
+  const formattedAmt = formatMoney(exp.amountMinor, currency);
+
+  const splitParts = exp.splits.flatMap((s) => {
+    const m = memberMap.get(s.memberId);
+    return [
+      m?.name ?? "",
+      m?.email ?? "",
+      fromMinorUnits(s.amountMinor).toFixed(2),
+      String(Math.round(fromMinorUnits(s.amountMinor))),
+      formatMoney(s.amountMinor, currency),
+      s.adminOverride ? "admin override" : "",
+    ];
+  });
+
+  const searchable = [
+    exp.title,
+    exp.notes ?? "",
+    exp.category,
+    catMeta.label,
+    exp.date,
+    exp.splitType,
+    exp.isFixedCost ? "fixed upfront inherent prebooked" : "regular variable on-trip",
+    majorStr,
+    majorInt,
+    formattedAmt,
+    payer?.name ?? "",
+    payer?.email ?? "",
+    creator?.name ?? "",
+    stop?.name ?? "",
+    stop?.regionalName ?? "",
+    stopBilingual?.englishName ?? "",
+    stopBilingual?.regionalName ?? "",
+    stopBilingual?.languageLabel ?? "",
+    ...splitParts,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  return tokens.every((tok) => searchable.includes(tok));
 }
 
 /**

@@ -13,7 +13,6 @@ import {
   Receipt,
   Scale,
   ShieldCheck,
-  Sparkles,
   Users,
   Wifi,
 } from "lucide-react";
@@ -120,7 +119,7 @@ export default function HomePage() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white px-3 py-1 text-xs font-bold text-brand-700 shadow-sm">
-                <Sparkles className="h-3.5 w-3.5 text-sunset-500" />
+                <Compass className="h-3.5 w-3.5 text-sunset-500" />
                 Real-Time Group Trip Planning + Deterministic Debt Simplification
               </div>
 
@@ -136,10 +135,10 @@ export default function HomePage() {
                 Collaborate on complex routes with trains, cabs, flights, and intermediate stops. Track shared and upfront fixed costs with automatic late-joiner &amp; early-leaver fairness, exact penny rounding, and minimized final transfers.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="dock-group mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href={`/trip/${DEMO_TRIP_ID}`}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-brand-600/20 transition hover:bg-brand-700"
+                  className="dock-btn inline-flex items-center gap-2 rounded-2xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-brand-600/20 hover:bg-brand-700"
                 >
                   Open Live Demo: Rajasthan Trip
                   <ArrowRight className="h-4 w-4" />
@@ -147,7 +146,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowCreate(true)}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50"
+                  className="dock-btn inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"
                 >
                   <Plus className="h-4 w-4" />
                   Create Your Own Trip

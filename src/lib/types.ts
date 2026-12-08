@@ -30,6 +30,8 @@ export type StorageMode =
   | "server-file"
   | "local-demo";
 
+export type PaymentApprovalStatus = "pending_approval" | "approved" | "rejected";
+
 export interface TripMember {
   id: string;
   name: string;
@@ -46,6 +48,8 @@ export interface TripMember {
 export interface RouteStop {
   id: string;
   name: string;
+  /** Optional regional / local-language name (auto-resolved from directory when omitted) */
+  regionalName?: string;
   order: number;
   arrivalAt: string;
   departureAt: string;
@@ -92,6 +96,7 @@ export interface Expense {
   notes?: string;
   createdById: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SettlementPayment {
@@ -99,8 +104,52 @@ export interface SettlementPayment {
   fromMemberId: string;
   toMemberId: string;
   amountMinor: number;
-  markedPaidAt: string;
-  markedById: string;
+  /** Approval workflow: member requests approval after paying -> admin approves or rejects */
+  status: PaymentApprovalStatus;
+  requestedById: string;
+  requestedAt: string;
+  referenceNote?: string;
+  reviewedById?: string;
+  reviewedAt?: string;
+  /** Legacy fallback timestamps kept compatible with existing records */
+  markedPaidAt?: string;
+  markedById?: string;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  priority: "info" | "important" | "urgent";
+  pinned: boolean;
+  createdById: string;
+  createdAt: string;
+}
+
+export interface PollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+}
+
+export interface TripPoll {
+  id: string;
+  question: string;
+  description?: string;
+  options: PollOption[];
+  status: "open" | "closed";
+  createdById: string;
+  createdAt: string;
+}
+
+export interface TripReview {
+  id: string;
+  authorId: string;
+  rating: number; // 1..5
+  comment: string;
+  highlightStop?: string;
+  upvoterIds: string[];
+  createdAt: string;
 }
 
 export interface ActivityEvent {
@@ -108,7 +157,7 @@ export interface ActivityEvent {
   actorName: string;
   action: string;
   timestamp: string;
-  kind: "trip" | "route" | "expense" | "member" | "settlement";
+  kind: "trip" | "route" | "expense" | "member" | "settlement" | "community" | "review";
 }
 
 export interface Trip {
@@ -133,6 +182,9 @@ export interface Trip {
   legs: RouteLeg[];
   expenses: Expense[];
   settlementPayments: SettlementPayment[];
+  announcements?: Announcement[];
+  polls?: TripPoll[];
+  reviews?: TripReview[];
   activity: ActivityEvent[];
 }
 
@@ -150,8 +202,15 @@ export interface MemberBalance {
   consumedMinor: number;
   /** Net balance = paidMinor - consumedMinor (> 0 is owed money, < 0 owes money) */
   netMinor: number;
-  /** Effective net after recorded settlement payments */
+  /** Effective remaining balance after ADMIN-APPROVED settlement payments */
   remainingNetMinor: number;
+  /** Total approved settlement amount already paid out by this member */
+  approvedPaidOutMinor: number;
+  /** Total approved settlement amount already received by this member */
+  approvedReceivedMinor: number;
+  /** Total settlement amount currently awaiting Admin approval (sent by or to this member) */
+  pendingOutgoingMinor: number;
+  pendingIncomingMinor: number;
   expenseCount: number;
 }
 
@@ -159,6 +218,18 @@ export interface SettlementTransfer {
   fromMemberId: string;
   toMemberId: string;
   amountMinor: number;
+}
+
+export interface PersonalisedPaymentRow {
+  counterpartyId: string;
+  counterpartyName: string;
+  counterpartyColor: string;
+  direction: "you_pay" | "pays_you";
+  amountMinor: number;
+  /** Raw pairwise expense net between these two members before global debt simplification */
+  rawPairwiseMinor: number;
+  approvalStatus: "unpaid" | PaymentApprovalStatus;
+  paymentRecord?: SettlementPayment;
 }
 
 export interface CategoryBreakdownItem {

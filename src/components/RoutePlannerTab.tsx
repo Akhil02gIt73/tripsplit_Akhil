@@ -9,22 +9,23 @@ import {
   Bus,
   Car,
   Clock,
+  Compass,
   Edit3,
   Footprints,
+  Globe2,
+  Lightbulb,
   MapPin,
   Plane,
   Plus,
-  Sparkles,
   Train,
   Trash2,
   Utensils,
-  Compass,
   X,
 } from "lucide-react";
 import type { RouteStop, TravelMode, Trip, TripMember } from "@/lib/types";
 import type { TripAction } from "@/lib/mutations";
 import { ALL_TRAVEL_MODES, TRAVEL_MODE_META } from "@/lib/route";
-import { getStopSuggestions } from "@/lib/travelGuide";
+import { getStopSuggestions, resolveStopBilingual } from "@/lib/travelGuide";
 
 const RouteMap = dynamic(() => import("./RouteMap"), {
   ssr: false,
@@ -64,6 +65,7 @@ interface StopFormState {
   insertIndex: number;
   stopId?: string;
   name: string;
+  regionalName: string;
   arrivalAt: string;
   departureAt: string;
   durationLabel: string;
@@ -102,6 +104,7 @@ export default function RoutePlannerTab({
       mode: "insert",
       insertIndex: index,
       name: "",
+      regionalName: "",
       arrivalAt: `${trip.startDate}T10:00`,
       departureAt: `${trip.startDate}T16:00`,
       durationLabel: "Half day",
@@ -110,11 +113,13 @@ export default function RoutePlannerTab({
   };
 
   const openEditModal = (stop: RouteStop) => {
+    const bilingual = resolveStopBilingual(stop);
     setStopForm({
       mode: "edit",
       insertIndex: stop.order,
       stopId: stop.id,
       name: stop.name,
+      regionalName: stop.regionalName || bilingual.regionalName || "",
       arrivalAt: stop.arrivalAt || "",
       departureAt: stop.departureAt || "",
       durationLabel: stop.durationLabel || "",
@@ -140,7 +145,7 @@ export default function RoutePlannerTab({
           setGuideCache((prev) => ({ ...prev, [stop.name]: data }));
         }
       } catch {
-        // Local curated guide already displayed
+        // Curated offline guide already shown
       }
     }
   };
@@ -155,6 +160,7 @@ export default function RoutePlannerTab({
         payload: {
           insertIndex: stopForm.insertIndex,
           name: stopForm.name,
+          regionalName: stopForm.regionalName.trim() || undefined,
           arrivalAt: stopForm.arrivalAt,
           departureAt: stopForm.departureAt,
           durationLabel: stopForm.durationLabel,
@@ -168,6 +174,7 @@ export default function RoutePlannerTab({
         payload: {
           stopId: stopForm.stopId,
           name: stopForm.name,
+          regionalName: stopForm.regionalName.trim(),
           arrivalAt: stopForm.arrivalAt,
           departureAt: stopForm.departureAt,
           durationLabel: stopForm.durationLabel,
@@ -192,14 +199,14 @@ export default function RoutePlannerTab({
             <p className="text-xs text-slate-500">
               {sortedStops.length} stops · {trip.legs.length} travel legs
               {totalDistanceKm > 0 ? ` · ~${totalDistanceKm.toLocaleString()} km total` : ""}
-              {" "}· Changes sync live to all members
+              {" "}· English &amp; regional names shown automatically
             </p>
           </div>
           <button
             type="button"
             disabled={busy}
             onClick={() => openInsertModal(sortedStops.length)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50"
+            className="dock-btn inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Stop
@@ -211,6 +218,7 @@ export default function RoutePlannerTab({
           {sortedStops.map((stop, idx) => {
             const isOrigin = idx === 0;
             const isDestination = idx === sortedStops.length - 1;
+            const bilingual = resolveStopBilingual(stop);
             const legToNext =
               idx < sortedStops.length - 1
                 ? trip.legs.find(
@@ -249,8 +257,26 @@ export default function RoutePlannerTab({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-base font-bold text-slate-900">
-                            {stop.name}
+                            {bilingual.englishName}
+                            {bilingual.regionalName && (
+                              <span className="ml-1.5 font-semibold text-brand-700">
+                                · {bilingual.regionalName}
+                              </span>
+                            )}
                           </h3>
+                          {bilingual.languageLabel && (
+                            <span
+                              title={
+                                bilingual.scope === "international"
+                                  ? "International destination with English & regional name"
+                                  : "Domestic destination with regional state language"
+                              }
+                              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600"
+                            >
+                              <Globe2 className="h-2.5 w-2.5 text-slate-400" />
+                              {bilingual.languageLabel}
+                            </span>
+                          )}
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                               isOrigin
@@ -294,22 +320,22 @@ export default function RoutePlannerTab({
                       </div>
                     </div>
 
-                    {/* Stop Controls: Reorder, Guide, Edit, Delete */}
+                    {/* Stop Controls */}
                     <div
-                      className="flex shrink-0 items-center gap-1"
+                      className="dock-group flex shrink-0 items-center gap-1"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type="button"
                         title="Local food & places to visit"
                         onClick={() => handleToggleGuide(stop)}
-                        className={`rounded-lg p-1.5 text-xs transition ${
+                        className={`dock-btn rounded-lg p-1.5 text-xs ${
                           isGuideOpen
                             ? "bg-amber-100 text-amber-800"
                             : "text-slate-400 hover:bg-amber-50 hover:text-amber-700"
                         }`}
                       >
-                        <Sparkles className="h-4 w-4" />
+                        <Lightbulb className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
@@ -322,7 +348,7 @@ export default function RoutePlannerTab({
                             payload: { fromIndex: idx, toIndex: idx - 1 },
                           })
                         }
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                        className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -337,7 +363,7 @@ export default function RoutePlannerTab({
                             payload: { fromIndex: idx, toIndex: idx + 1 },
                           })
                         }
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                        className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
@@ -346,7 +372,7 @@ export default function RoutePlannerTab({
                         title="Edit stop details"
                         disabled={busy}
                         onClick={() => openEditModal(stop)}
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-brand-600"
+                        className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-brand-600"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
@@ -362,7 +388,7 @@ export default function RoutePlannerTab({
                               payload: { stopId: stop.id },
                             })
                           }
-                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -370,7 +396,7 @@ export default function RoutePlannerTab({
                     </div>
                   </div>
 
-                  {/* Extra Feature: Smart Stop Guide (Must-Visit + Local Food + Group Tip) */}
+                  {/* Neutral Curated Local Stop Guide */}
                   {isGuideOpen && (
                     <div
                       onClick={(e) => e.stopPropagation()}
@@ -378,11 +404,11 @@ export default function RoutePlannerTab({
                     >
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                          <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                          Smart Stop Insights · {guide.tagline}
+                          <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
+                          Local Stop Guide · {guide.tagline}
                         </span>
                         <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-                          {guide.source === "gemini" ? "AI Suggested" : "Curated Guide"}
+                          {guide.source === "smart" ? "Smart Suggestions" : "Curated Guide"}
                         </span>
                       </div>
                       <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -424,11 +450,11 @@ export default function RoutePlannerTab({
                   )}
                 </div>
 
-                {/* Journey Leg Connector + Travel Mode Selector + Insert Stop Between Button */}
+                {/* Journey Leg Connector + Dock-Styled Travel Mode Selector + Insert Stop */}
                 {legToNext && (
                   <div className="relative ml-7 border-l-2 border-dashed border-slate-300 py-2.5 pl-6">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="dock-group flex flex-wrap items-center gap-1.5">
                         <span className="mr-1 text-[11px] font-semibold text-slate-500">
                           Travel mode:
                         </span>
@@ -448,7 +474,7 @@ export default function RoutePlannerTab({
                                   payload: { legId: legToNext.id, mode: m },
                                 })
                               }
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                              className={`dock-btn inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
                                 selected
                                   ? `${meta.bgClass} ${meta.textClass} shadow-sm`
                                   : "border-transparent bg-white text-slate-500 hover:border-slate-200 hover:text-slate-800"
@@ -475,7 +501,7 @@ export default function RoutePlannerTab({
                           type="button"
                           disabled={busy}
                           onClick={() => openInsertModal(idx + 1)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-white px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:bg-brand-50"
+                          className="dock-btn inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-white px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50"
                         >
                           <Plus className="h-3 w-3" />
                           Insert Stop
@@ -511,19 +537,21 @@ export default function RoutePlannerTab({
                 const to = sortedStops.find((s) => s.id === leg.toStopId);
                 const meta = TRAVEL_MODE_META[leg.mode];
                 if (!from || !to) return null;
+                const fromBi = resolveStopBilingual(from);
+                const toBi = resolveStopBilingual(to);
                 return (
                   <div
                     key={leg.id}
-                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs"
                   >
-                    <div className="flex items-center gap-2 font-semibold text-slate-800">
-                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                      <span>{from.name}</span>
+                    <div className="flex min-w-0 items-center gap-1.5 font-semibold text-slate-800">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">{fromBi.englishName}</span>
                       <span className="text-slate-400">→</span>
-                      <span>{to.name}</span>
+                      <span className="truncate">{toBi.englishName}</span>
                     </div>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bgClass} ${meta.textClass}`}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.bgClass} ${meta.textClass}`}
                     >
                       <ModeIcon mode={leg.mode} className="h-3 w-3" />
                       {meta.shortLabel}
@@ -551,7 +579,7 @@ export default function RoutePlannerTab({
                       : "Add New Route Stop"}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Route order & travel legs will automatically recalculate for everyone.
+                  Domestic &amp; international regional names auto-fill for recognized cities.
                 </p>
               </div>
               <button
@@ -564,21 +592,37 @@ export default function RoutePlannerTab({
             </div>
 
             <form onSubmit={handleSubmitStop} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  City / Stop Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  placeholder="e.g. Ajmer, Jodhpur, Rishikesh..."
-                  value={stopForm.name}
-                  onChange={(e) =>
-                    setStopForm({ ...stopForm, name: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    English Stop Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder="e.g. Bengaluru, Tokyo, Dubai"
+                    value={stopForm.name}
+                    onChange={(e) =>
+                      setStopForm({ ...stopForm, name: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Regional Name (Auto/Custom)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. ಬೆಂಗಳೂರು, 東京"
+                    value={stopForm.regionalName}
+                    onChange={(e) =>
+                      setStopForm({ ...stopForm, regionalName: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -627,7 +671,7 @@ export default function RoutePlannerTab({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Notes & Plans
+                  Notes &amp; Plans
                 </label>
                 <textarea
                   rows={3}
@@ -651,7 +695,7 @@ export default function RoutePlannerTab({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
+                  className="dock-btn rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
                 >
                   {stopForm.mode === "edit" ? "Save Changes" : "Add Stop to Route"}
                 </button>

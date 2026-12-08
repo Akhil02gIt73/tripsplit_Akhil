@@ -208,7 +208,8 @@ export async function createTripServer(input: {
     const guide = lookupCityGuide(name);
     return {
       id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      name,
+      name: guide ? guide.name : name,
+      regionalName: guide?.regionalName,
       order: idx,
       arrivalAt: idx === 0 ? `${input.startDate}T08:00` : `${input.startDate}T12:00`,
       departureAt:
@@ -260,6 +261,9 @@ export async function createTripServer(input: {
     legs,
     expenses: [],
     settlementPayments: [],
+    announcements: [],
+    polls: [],
+    reviews: [],
     activity: [
       {
         id: `act_${Date.now().toString(36)}`,

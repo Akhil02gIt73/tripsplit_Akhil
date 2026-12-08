@@ -3,12 +3,16 @@ import {
   buildValidatedSplits,
   computeEqualSplits,
   computeMemberBalances,
+  computePersonalisedSettlementTable,
   computeTripAnalysis,
   getDefaultEligibleMemberIds,
   getMemberEligibility,
+  matchesExpenseSearch,
   simplifyDebts,
   toMinorUnits,
 } from "../finance";
+import { applyTripAction } from "../mutations";
+import { resolveStopBilingual } from "../travelGuide";
 import {
   insertStopAtIndex,
   removeStopById,
@@ -331,5 +335,169 @@ describe("TripSplit Deterministic Finance & Edge Cases (Spec Section 5)", () => 
     expect(finalTrip!.stops.map((s) => s.name)).toEqual(["Delhi", "Mumbai", "Goa"]);
     expect(finalTrip!.members.map((m) => m.name)).toEqual(["Aman", "Riya"]);
     expect(finalTrip!.version).toBe(3);
+  });
+
+  it("Add-On: Domestic & international bilingual destination names resolve cleanly", () => {
+    expect(resolveStopBilingual({ name: "Jaipur" }).combinedLabel).toBe("Jaipur · जयपुर");
+    expect(resolveStopBilingual({ name: "Bengaluru" }).combinedLabel).toBe("Bengaluru · ಬೆಂಗಳೂರು");
+    expect(resolveStopBilingual({ name: "Goa" }).combinedLabel).toBe("Goa · गोंय");
+    expect(resolveStopBilingual({ name: "Tokyo" }).combinedLabel).toBe("Tokyo · 東京");
+    expect(resolveStopBilingual({ name: "Dubai" }).combinedLabel).toBe("Dubai · دبي");
+  });
+
+  it("Add-On: Edit saved expenses across all split types and recalculate balances", () => {
+    const trip = createRajasthanDemoTrip();
+    // Edit Day 2 dinner from Equal ₹2,400 -> Exact ₹3,000 (Aman 1200, Riya 1000, Karan 800)
+    const updated = applyTripAction(trip, {
+      type: "UPDATE_EXPENSE",
+      actorId: "mem_riya",
+      payload: {
+        expenseId: "exp_jaipur_dinner",
+        title: "Chokhi Dhani Royal Dinner (Updated)",
+        amountMinor: toMinorUnits(3000),
+        category: "food",
+        date: "2026-12-02",
+        paidById: "mem_riya",
+        splitType: "exact",
+        participantIds: ["mem_aman", "mem_riya", "mem_karan"],
+        exactAmountsMinor: {
+          mem_aman: toMinorUnits(1200),
+          mem_riya: toMinorUnits(1000),
+          mem_karan: toMinorUnits(800),
+        },
+        isFixedCost: false,
+        stopId: "stop_jaipur",
+      },
+    });
+    const edited = updated.expenses.find((e) => e.id === "exp_jaipur_dinner")!;
+    expect(edited.title).toBe("Chokhi Dhani Royal Dinner (Updated)");
+    expect(edited.splitType).toBe("exact");
+    expect(edited.amountMinor).toBe(toMinorUnits(3000));
+    expect(edited.splits.reduce((s, x) => s + x.amountMinor, 0)).toBe(toMinorUnits(3000));
+  });
+
+  it("Add-On: Full-parameter expense search matches amount, split member, category, date, type, and regional stop name", () => {
+    const trip = createRajasthanDemoTrip();
+    const memberMap = new Map(trip.members.map((m) => [m.id, m]));
+    const stopMap = new Map(trip.stops.map((s) => [s.id, s]));
+    const hotel = trip.expenses.find((e) => e.id === "exp_jaipur_hotel")!;
+    const train = trip.expenses.find((e) => e.id === "exp_train_tickets")!;
+    const shopping = trip.expenses.find((e) => e.id === "exp_souvenirs")!;
+
+    expect(matchesExpenseSearch(hotel, "9000 fixed stay", memberMap, stopMap, "INR")).toBe(true);
+    expect(matchesExpenseSearch(hotel, "जयपुर", memberMap, stopMap, "INR")).toBe(true);
+    expect(matchesExpenseSearch(shopping, "neha 800 exact", memberMap, stopMap, "INR")).toBe(true);
+    expect(matchesExpenseSearch(shopping, "2026-12-05 shopping", memberMap, stopMap, "INR")).toBe(true);
+    expect(matchesExpenseSearch(train, "neha", memberMap, stopMap, "INR")).toBe(false);
+  });
+
+  it("Add-On: Payment approval request -> Admin approval updates remaining balances and personalised user table", () => {
+    let trip = createRajasthanDemoTrip();
+    // Neha owes Aman ₹600 -> Neha sends approval request
+    trip = applyTripAction(trip, {
+      type: "REQUEST_PAYMENT_APPROVAL",
+      actorId: "mem_neha",
+      payload: {
+        fromMemberId: "mem_neha",
+        toMemberId: "mem_aman",
+        amountMinor: toMinorUnits(600),
+        referenceNote: "UPI #9921",
+      },
+    });
+
+    let balances = computeMemberBalances(trip);
+    let nehaBal = balances.find((b) => b.memberId === "mem_neha")!;
+    expect(nehaBal.pendingOutgoingMinor).toBe(toMinorUnits(600));
+    expect(nehaBal.approvedPaidOutMinor).toBe(0);
+    expect(nehaBal.remainingNetMinor).toBe(-toMinorUnits(600));
+
+    // Non-admin cannot approve
+    const reqId = trip.settlementPayments[0].id;
+    expect(() =>
+      applyTripAction(trip, {
+        type: "REVIEW_PAYMENT_APPROVAL",
+        actorId: "mem_riya",
+        payload: { paymentId: reqId, decision: "approved" },
+      })
+    ).toThrow(/Only a Trip Admin/);
+
+    // Admin Aman approves Neha's payment
+    trip = applyTripAction(trip, {
+      type: "REVIEW_PAYMENT_APPROVAL",
+      actorId: "mem_aman",
+      payload: { paymentId: reqId, decision: "approved" },
+    });
+
+    const analysis = computeTripAnalysis(trip);
+    nehaBal = analysis.balances.find((b) => b.memberId === "mem_neha")!;
+    expect(nehaBal.pendingOutgoingMinor).toBe(0);
+    expect(nehaBal.approvedPaidOutMinor).toBe(toMinorUnits(600));
+    expect(nehaBal.remainingNetMinor).toBe(0);
+
+    // Personalised table for Neha reflects Approved & Paid
+    const nehaTable = computePersonalisedSettlementTable(trip, analysis, "mem_neha");
+    expect(nehaTable).toHaveLength(1);
+    expect(nehaTable[0].direction).toBe("you_pay");
+    expect(nehaTable[0].counterpartyName).toBe("Aman");
+    expect(nehaTable[0].approvalStatus).toBe("approved");
+
+    // Personalised table for Aman shows all 3 incoming transfers
+    const amanTable = computePersonalisedSettlementTable(trip, analysis, "mem_aman");
+    expect(amanTable).toHaveLength(3);
+    expect(amanTable.every((r) => r.direction === "pays_you")).toBe(true);
+  });
+
+  it("Add-On: Announcements, group voting polls, and post-trip reviews with upvotes", () => {
+    let trip = createRajasthanDemoTrip();
+
+    // Non-admin cannot post announcements
+    expect(() =>
+      applyTripAction(trip, {
+        type: "ADD_ANNOUNCEMENT",
+        actorId: "mem_riya",
+        payload: { title: "Test", message: "Msg", priority: "info" },
+      })
+    ).toThrow(/Only a Trip Admin/);
+
+    // Admin posts announcement & Riya votes in open poll
+    trip = applyTripAction(trip, {
+      type: "ADD_ANNOUNCEMENT",
+      actorId: "mem_aman",
+      payload: { title: "Bus Gate 3", message: "Meet at 7 AM", priority: "urgent", pinned: true },
+    });
+    expect(trip.announcements?.[0].title).toBe("Bus Gate 3");
+
+    trip = applyTripAction(trip, {
+      type: "VOTE_POLL",
+      actorId: "mem_riya",
+      payload: { pollId: "poll_1", optionId: "opt_upre" },
+    });
+    const poll1 = trip.polls!.find((p) => p.id === "poll_1")!;
+    expect(poll1.options.find((o) => o.id === "opt_upre")?.voterIds).toContain("mem_riya");
+    expect(poll1.options.find((o) => o.id === "opt_ambrai")?.voterIds).not.toContain("mem_riya");
+
+    // Reviews blocked while active
+    expect(() =>
+      applyTripAction(trip, {
+        type: "ADD_TRIP_REVIEW",
+        actorId: "mem_neha",
+        payload: { rating: 5, comment: "Amazing!" },
+      })
+    ).toThrow(/once the trip is closed/);
+
+    // Close trip -> post review -> upvote
+    trip = applyTripAction(trip, { type: "CLOSE_TRIP", actorId: "mem_aman" });
+    trip = applyTripAction(trip, {
+      type: "ADD_TRIP_REVIEW",
+      actorId: "mem_neha",
+      payload: { rating: 5, comment: "Loved Pushkar & Udaipur!", highlightStop: "Pushkar" },
+    });
+    const revId = trip.reviews![0].id;
+    trip = applyTripAction(trip, {
+      type: "TOGGLE_REVIEW_UPVOTE",
+      actorId: "mem_aman",
+      payload: { reviewId: revId },
+    });
+    expect(trip.reviews![0].upvoterIds).toEqual(["mem_aman"]);
   });
 });

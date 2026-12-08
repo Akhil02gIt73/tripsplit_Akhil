@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import type { RouteLeg, RouteStop } from "@/lib/types";
 import { TRAVEL_MODE_META } from "@/lib/route";
-import { lookupCityGuide } from "@/lib/travelGuide";
+import { lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
 import "leaflet/dist/leaflet.css";
 
 interface RouteMapProps {
@@ -12,6 +13,9 @@ interface RouteMapProps {
   selectedStopId?: string | null;
   onSelectStop?: (stopId: string) => void;
 }
+
+const MIN_ZOOM = 2;
+const MAX_ZOOM = 16;
 
 export default function RouteMap({
   stops,
@@ -22,6 +26,8 @@ export default function RouteMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const layerGroupRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const boundsRef = useRef<[number, number][]>([]);
+  const [zoomLevel, setZoomLevel] = useState(6);
 
   useEffect(() => {
     let active = true;
@@ -33,14 +39,28 @@ export default function RouteMap({
 
       if (!mapRef.current) {
         mapRef.current = L.map(containerRef.current, {
-          zoomControl: true,
-          scrollWheelZoom: false,
+          zoomControl: false, // Replaced by our crisp custom zoom scale slider + buttons
+          scrollWheelZoom: true,
+          minZoom: MIN_ZOOM,
+          maxZoom: MAX_ZOOM,
         }).setView([26.4, 75.1], 6);
 
+        // Clean, neutral, high-legibility map tiles (English & international friendly)
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: "&copy; OpenStreetMap contributors",
           maxZoom: 18,
         }).addTo(mapRef.current);
+
+        // Real metric + imperial distance scale bar on the map
+        L.control
+          .scale({ metric: true, imperial: true, position: "bottomleft", maxWidth: 140 })
+          .addTo(mapRef.current);
+
+        mapRef.current.on("zoomend", () => {
+          if (mapRef.current) {
+            setZoomLevel(mapRef.current.getZoom());
+          }
+        });
 
         layerGroupRef.current = L.layerGroup().addTo(mapRef.current);
       }
@@ -61,7 +81,7 @@ export default function RouteMap({
         }
       }
 
-      // Draw legs first so stop pins sit on top
+      // Draw travel legs first
       for (const leg of legs) {
         const p1 = stopCoords.get(leg.fromStopId);
         const p2 = stopCoords.get(leg.toStopId);
@@ -78,7 +98,6 @@ export default function RouteMap({
         const midLat = (p1[0] + p2[0]) / 2;
         const midLng = (p1[1] + p2[1]) / 2;
 
-        // Only place an inline mid-leg badge if stops are far enough apart to avoid label crowding
         const showMidBadge = !leg.distanceKm || leg.distanceKm >= 40;
         if (showMidBadge) {
           const badge = L.divIcon({
@@ -95,7 +114,7 @@ export default function RouteMap({
         );
       }
 
-      // Draw numbered stop pins (stagger label side if very close to the previous stop)
+      // Draw numbered bilingual stop pins with anti-overlap staggering
       const allPoints: [number, number][] = [];
       let prevCoords: [number, number] | null = null;
       sortedStops.forEach((stop, idx) => {
@@ -103,6 +122,7 @@ export default function RouteMap({
         if (!coords) return;
         allPoints.push(coords);
 
+        const bilingual = resolveStopBilingual(stop);
         const isVeryCloseToPrev =
           prevCoords !== null &&
           Math.hypot(coords[0] - prevCoords[0], coords[1] - prevCoords[1]) < 0.25;
@@ -119,14 +139,18 @@ export default function RouteMap({
               ? "#1a5fec"
               : "#0f172a";
 
+        const labelText = bilingual.regionalName
+          ? `${bilingual.englishName} <span style="color:#64748b;font-weight:600;">· ${bilingual.regionalName}</span>`
+          : bilingual.englishName;
+
         const labelHtml = isVeryCloseToPrev
           ? `<div style="display:flex;flex-direction:row-reverse;align-items:center;gap:4px;transform:translate(calc(-100% + 14px),-14px);">
               <div style="width:28px;height:28px;border-radius:999px;background:${bg};color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,0.3);flex-shrink:0;">${idx + 1}</div>
-              <div style="background:#fff;color:#0f172a;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,0.12);white-space:nowrap;">${stop.name}</div>
+              <div style="background:#fff;color:#0f172a;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,0.12);white-space:nowrap;">${labelText}</div>
             </div>`
           : `<div style="display:flex;align-items:center;gap:4px;transform:translate(-14px,-14px);">
               <div style="width:28px;height:28px;border-radius:999px;background:${bg};color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(15,23,42,0.3);flex-shrink:0;">${idx + 1}</div>
-              <div style="background:#fff;color:#0f172a;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,0.12);white-space:nowrap;">${stop.name}</div>
+              <div style="background:#fff;color:#0f172a;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,0.12);white-space:nowrap;">${labelText}</div>
             </div>`;
 
         const icon = L.divIcon({
@@ -137,8 +161,9 @@ export default function RouteMap({
 
         const marker = L.marker(coords, { icon }).addTo(group);
         marker.bindPopup(
-          `<div style="min-width:150px;">
-            <strong style="font-size:13px;">#${idx + 1} ${stop.name}</strong>
+          `<div style="min-width:165px;">
+            <strong style="font-size:13px;">#${idx + 1} ${bilingual.englishName}</strong>
+            ${bilingual.regionalName ? `<div style="font-size:11px;color:#1a5fec;font-weight:600;">${bilingual.regionalName}${bilingual.languageLabel ? ` (${bilingual.languageLabel})` : ""}</div>` : ""}
             <div style="font-size:11px;color:#475569;margin-top:2px;">${stop.durationLabel || "Stop"}</div>
             ${stop.notes ? `<div style="font-size:11px;color:#334155;margin-top:4px;">${stop.notes}</div>` : ""}
           </div>`
@@ -146,11 +171,18 @@ export default function RouteMap({
         marker.on("click", () => onSelectStop?.(stop.id));
       });
 
+      boundsRef.current = allPoints;
       if (allPoints.length >= 2) {
         const bounds = L.latLngBounds(allPoints);
-        map.fitBounds(bounds, { padding: [44, 44], maxZoom: 11 });
+        map.fitBounds(bounds, {
+          paddingTopLeft: [36, 44],
+          paddingBottomRight: [96, 44],
+          maxZoom: 11,
+        });
+        setZoomLevel(map.getZoom());
       } else if (allPoints.length === 1) {
         map.setView(allPoints[0], 9);
+        setZoomLevel(9);
       }
     }
 
@@ -170,6 +202,23 @@ export default function RouteMap({
     };
   }, []);
 
+  const handleSetZoom = (next: number) => {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+    setZoomLevel(clamped);
+    mapRef.current?.setZoom(clamped);
+  };
+
+  const handleFitRoute = async () => {
+    const map = mapRef.current;
+    if (!map || boundsRef.current.length === 0) return;
+    const L = (await import("leaflet")).default;
+    if (boundsRef.current.length >= 2) {
+      map.fitBounds(L.latLngBounds(boundsRef.current), { padding: [46, 46], maxZoom: 11 });
+    } else {
+      map.setView(boundsRef.current[0], 9);
+    }
+  };
+
   const mappedCount = stops.filter(
     (s) =>
       (typeof s.lat === "number" && typeof s.lng === "number") ||
@@ -182,7 +231,7 @@ export default function RouteMap({
         <div>
           <h3 className="text-sm font-bold text-slate-900">Interactive Route Map</h3>
           <p className="text-xs text-slate-500">
-            {mappedCount} of {stops.length} stops geocoded · Color-coded by travel mode
+            {mappedCount} of {stops.length} stops · Bilingual labels &amp; live distance scale
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
@@ -198,11 +247,65 @@ export default function RouteMap({
         </div>
       </div>
 
-      <div ref={containerRef} className="h-[360px] w-full bg-slate-100 lg:h-[460px]" />
+      <div className="relative">
+        <div ref={containerRef} className="h-[360px] w-full bg-slate-100 lg:h-[460px]" />
+
+        {/* Interactive Zoom Scale Control (Zoom Out, Continuous Scale Slider, Zoom In, Fit Route) */}
+        <div className="absolute right-3 top-3 z-[400] flex flex-col items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur">
+          <button
+            type="button"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => handleSetZoom(zoomLevel + 1)}
+            disabled={zoomLevel >= MAX_ZOOM}
+            className="dock-btn flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-35"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+
+          <div className="flex h-24 items-center justify-center py-1">
+            <input
+              type="range"
+              aria-label="Map zoom scale"
+              min={MIN_ZOOM}
+              max={MAX_ZOOM}
+              step={1}
+              value={zoomLevel}
+              onChange={(e) => handleSetZoom(Number(e.target.value))}
+              className="h-1.5 w-20 -rotate-90 cursor-pointer accent-brand-600"
+            />
+          </div>
+
+          <button
+            type="button"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => handleSetZoom(zoomLevel - 1)}
+            disabled={zoomLevel <= MIN_ZOOM}
+            className="dock-btn flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-35"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+
+          <div className="w-full border-t border-slate-100 pt-1 text-center font-mono text-[10px] font-bold text-slate-600">
+            {zoomLevel}x
+          </div>
+
+          <button
+            type="button"
+            aria-label="Fit entire route"
+            title="Reset zoom to fit route"
+            onClick={handleFitRoute}
+            className="dock-btn flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-brand-600 hover:text-white"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
 
       {mappedCount === 0 && (
         <div className="absolute inset-x-4 bottom-4 rounded-xl bg-white/95 p-3 text-xs text-slate-600 shadow-md backdrop-blur">
-          Add recognized cities (e.g. Delhi, Jaipur, Udaipur, Goa, Manali, Mumbai, Paris, Tokyo) or custom coordinates when editing a stop to plot them on the map.
+          Add recognized domestic or international cities (e.g. Delhi, Jaipur, Bengaluru, Goa, Tokyo, Dubai, Paris) to plot them on the map.
         </div>
       )}
     </div>

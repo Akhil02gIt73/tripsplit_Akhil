@@ -12,6 +12,7 @@ import {
   Copy,
   Crown,
   Map as MapIcon,
+  Megaphone,
   Plus,
   Receipt,
   RefreshCw,
@@ -29,14 +30,15 @@ import {
 import { computeTripAnalysis, formatMoney } from "@/lib/finance";
 import { DEMO_TRIP_ID } from "@/lib/demoData";
 import type { TripAction } from "@/lib/mutations";
-import type { StorageMode, Trip } from "@/lib/types";
+import type { Expense, StorageMode, Trip } from "@/lib/types";
 import RoutePlannerTab from "@/components/RoutePlannerTab";
 import ExpensesTab from "@/components/ExpensesTab";
 import GroupBalancesTab from "@/components/GroupBalancesTab";
+import CommunityTab from "@/components/CommunityTab";
 import AnalysisSettlementTab from "@/components/AnalysisSettlementTab";
 import ExpenseModal from "@/components/ExpenseModal";
 
-type WorkspaceTab = "route" | "expenses" | "group" | "analysis";
+type WorkspaceTab = "route" | "expenses" | "group" | "community" | "analysis";
 
 export default function TripWorkspacePage() {
   const params = useParams<{ id: string }>();
@@ -48,8 +50,12 @@ export default function TripWorkspacePage() {
   const [notFound, setNotFound] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("route");
   const [activeMemberId, setActiveMemberId] = useState<string>("");
+  const [focusedTableMemberId, setFocusedTableMemberId] = useState<string | null>(
+    null
+  );
   const [busy, setBusy] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; message: string } | null>(
@@ -72,7 +78,6 @@ export default function TripWorkspacePage() {
       setStorageMode(res.mode);
       setNotFound(false);
 
-      // Restore or initialize active persona (supports multi-user testing)
       const storedPersona =
         typeof window !== "undefined"
           ? sessionStorage.getItem(`tripsplit_persona_${tripId}`)
@@ -119,13 +124,28 @@ export default function TripWorkspacePage() {
         setTrip(updated);
         if (action.type === "CLOSE_TRIP") {
           setActiveTab("analysis");
-          notify("ok", "Trip closed! Final analysis & settlement generated.");
+          notify("ok", "Trip closed! Settlement finalized & post-trip reviews unlocked.");
         } else if (action.type === "ADD_EXPENSE") {
           notify("ok", "Expense logged and synced to all group members.");
+        } else if (action.type === "UPDATE_EXPENSE") {
+          notify("ok", "Expense updated and balances recalculated.");
         } else if (action.type === "INSERT_STOP") {
           notify("ok", "Route updated and travel legs recalculated for everyone.");
         } else if (action.type === "JOIN_MEMBER") {
           notify("ok", `${action.payload.name} added with join date recorded.`);
+        } else if (action.type === "REQUEST_PAYMENT_APPROVAL") {
+          notify("ok", "Payment approval request sent to Trip Admin.");
+        } else if (action.type === "REVIEW_PAYMENT_APPROVAL") {
+          notify(
+            "ok",
+            action.payload.decision === "approved"
+              ? "Payment approved! Updated balances now show paid in blue."
+              : "Payment request marked rejected."
+          );
+        } else if (action.type === "ADD_ANNOUNCEMENT") {
+          notify("ok", "Announcement posted to all trip members.");
+        } else if (action.type === "ADD_TRIP_REVIEW") {
+          notify("ok", "Post-trip review published!");
         }
       } catch (err) {
         notify("err", err instanceof Error ? err.message : "Action failed");
@@ -163,6 +183,19 @@ export default function TripWorkspacePage() {
       null
     );
   }, [trip, activeMemberId]);
+
+  const pendingApprovalsCount = useMemo(
+    () =>
+      (trip?.settlementPayments ?? []).filter(
+        (sp) => sp.status === "pending_approval"
+      ).length,
+    [trip]
+  );
+
+  const openPollsCount = useMemo(
+    () => (trip?.polls ?? []).filter((p) => p.status === "open").length,
+    [trip]
+  );
 
   const shareUrl =
     typeof window !== "undefined" && trip
@@ -215,7 +248,7 @@ export default function TripWorkspacePage() {
               <Link
                 href="/"
                 title="All trips"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                className="dock-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
@@ -247,9 +280,8 @@ export default function TripWorkspacePage() {
               </div>
             </div>
 
-            {/* Right Controls: Active Member Switcher, Share, Refresh, Quick Expense */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Role / Member Switcher for Instant Multi-User Testing */}
+            {/* Right Controls */}
+            <div className="dock-group flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
                 <span className="hidden text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:inline">
                   Acting as:
@@ -276,7 +308,7 @@ export default function TripWorkspacePage() {
                 type="button"
                 title="Refresh trip data"
                 onClick={loadTrip}
-                className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50"
+                className="dock-btn rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
               >
                 <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
               </button>
@@ -284,7 +316,7 @@ export default function TripWorkspacePage() {
               <button
                 type="button"
                 onClick={() => setShowShareModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                className="dock-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 <Share2 className="h-3.5 w-3.5 text-brand-600" />
                 <span className="hidden sm:inline">Invite</span>
@@ -296,7 +328,7 @@ export default function TripWorkspacePage() {
                   disabled={busy}
                   title="Reset Rajasthan Demo Trip to default state"
                   onClick={handleResetDemo}
-                  className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                  className="dock-btn inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span className="hidden md:inline">Reset Demo</span>
@@ -306,8 +338,11 @@ export default function TripWorkspacePage() {
               {trip.status === "active" && (
                 <button
                   type="button"
-                  onClick={() => setShowExpenseModal(true)}
-                  className="hidden items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 sm:inline-flex"
+                  onClick={() => {
+                    setEditingExpense(null);
+                    setShowExpenseModal(true);
+                  }}
+                  className="dock-btn hidden items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700 sm:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   Add Expense
@@ -316,8 +351,8 @@ export default function TripWorkspacePage() {
             </div>
           </div>
 
-          {/* Navigation Tabs */}
-          <nav className="mt-3 flex gap-1 overflow-x-auto pb-0.5">
+          {/* Navigation Tabs with restrained dock hover */}
+          <nav className="dock-group mt-3 flex gap-1.5 overflow-x-auto pb-1 pt-0.5">
             {(
               [
                 {
@@ -325,24 +360,41 @@ export default function TripWorkspacePage() {
                   label: "Route & Map",
                   icon: MapIcon,
                   badge: `${trip.stops.length} stops`,
+                  highlight: false,
                 },
                 {
                   id: "expenses",
                   label: "Expenses",
                   icon: Receipt,
                   badge: `${trip.expenses.length}`,
+                  highlight: false,
                 },
                 {
                   id: "group",
                   label: "Balances & Group",
                   icon: Users,
-                  badge: `${trip.members.length}`,
+                  badge:
+                    pendingApprovalsCount > 0
+                      ? `${pendingApprovalsCount} pending`
+                      : `${trip.members.length}`,
+                  highlight: pendingApprovalsCount > 0,
+                },
+                {
+                  id: "community",
+                  label: "Notices & Polls",
+                  icon: Megaphone,
+                  badge:
+                    openPollsCount > 0
+                      ? `${openPollsCount} open`
+                      : `${(trip.announcements ?? []).length}`,
+                  highlight: false,
                 },
                 {
                   id: "analysis",
                   label: "Analysis & Settlement",
                   icon: BarChart3,
                   badge: `${analysis.settlements.length} transfers`,
+                  highlight: false,
                 },
               ] as const
             ).map((tab) => {
@@ -353,7 +405,7 @@ export default function TripWorkspacePage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  className={`dock-btn inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold ${
                     active
                       ? "bg-slate-900 text-white shadow-sm"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -363,9 +415,11 @@ export default function TripWorkspacePage() {
                   <span>{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-200/70 text-slate-600"
+                      tab.highlight
+                        ? "bg-amber-400 text-amber-950"
+                        : active
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-200/70 text-slate-600"
                     }`}
                   >
                     {tab.badge}
@@ -393,7 +447,14 @@ export default function TripWorkspacePage() {
             analysis={analysis}
             activeMember={activeMember}
             busy={busy}
-            onOpenAdd={() => setShowExpenseModal(true)}
+            onOpenAdd={() => {
+              setEditingExpense(null);
+              setShowExpenseModal(true);
+            }}
+            onEditExpense={(exp) => {
+              setEditingExpense(exp);
+              setShowExpenseModal(true);
+            }}
             onAction={handleAction}
           />
         )}
@@ -404,6 +465,18 @@ export default function TripWorkspacePage() {
             activeMember={activeMember}
             busy={busy}
             onAction={handleAction}
+            onOpenPersonalTable={(memberId) => {
+              setFocusedTableMemberId(memberId);
+              setActiveTab("analysis");
+            }}
+          />
+        )}
+        {activeTab === "community" && (
+          <CommunityTab
+            trip={trip}
+            activeMember={activeMember}
+            busy={busy}
+            onAction={handleAction}
           />
         )}
         {activeTab === "analysis" && (
@@ -411,6 +484,7 @@ export default function TripWorkspacePage() {
             trip={trip}
             analysis={analysis}
             activeMember={activeMember}
+            focusedMemberId={focusedTableMemberId}
             busy={busy}
             onAction={handleAction}
           />
@@ -421,21 +495,28 @@ export default function TripWorkspacePage() {
       {trip.status === "active" && (
         <button
           type="button"
-          onClick={() => setShowExpenseModal(true)}
-          className="no-print fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-3.5 text-xs font-bold text-white shadow-xl shadow-brand-600/30 transition hover:bg-brand-700 sm:hidden"
+          onClick={() => {
+            setEditingExpense(null);
+            setShowExpenseModal(true);
+          }}
+          className="no-print dock-btn fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-3.5 text-xs font-bold text-white shadow-xl shadow-brand-600/30 hover:bg-brand-700 sm:hidden"
         >
           <Plus className="h-4 w-4" />
           Add Expense
         </button>
       )}
 
-      {/* Quick Add Expense Modal */}
+      {/* Quick Add / Edit Expense Modal */}
       {showExpenseModal && (
         <ExpenseModal
           trip={trip}
           activeMember={activeMember}
           busy={busy}
-          onClose={() => setShowExpenseModal(false)}
+          editingExpense={editingExpense}
+          onClose={() => {
+            setShowExpenseModal(false);
+            setEditingExpense(null);
+          }}
           onSubmit={handleAction}
         />
       )}
@@ -480,7 +561,7 @@ export default function TripWorkspacePage() {
                       setCopiedLink(true);
                       setTimeout(() => setCopiedLink(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-700"
+                    className="dock-btn inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-700"
                   >
                     {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedLink ? "Copied" : "Copy"}

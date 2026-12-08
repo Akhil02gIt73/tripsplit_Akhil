@@ -2,7 +2,7 @@
 
 > **GDG IIT Patna × Hack2Skill — 1-Day Hackathon Submission**
 >
-> Plan realistic multi-stop group trips with mixed travel modes, track shared & upfront expenses with automatic late-joiner and early-leaver fairness, and generate a clear end-of-trip cost analysis with minimized settlement transfers.
+> Plan realistic multi-stop group trips with mixed travel modes, track shared & upfront expenses with automatic late-joiner and early-leaver fairness, collaborate via announcements & voting polls, verify settlement payments with Admin approval, and generate a clear end-of-trip cost analysis with minimized transfers.
 
 ---
 
@@ -22,12 +22,12 @@
 
 Group trips break down when itineraries live in chat threads, expenses sit in notes apps, friends join on Day 4 or leave early, and someone spends hours untangling circular debts at the end.
 
-**TripSplit** brings multi-user route planning, real-time expense tracking, and deterministic debt simplification into one responsive web application:
+**TripSplit** brings multi-user route planning, real-time expense tracking, group decision voting, and deterministic debt simplification into one responsive web application:
 
-1. **Plan** — Multi-stop itineraries (`Origin → Intermediate Stops → Destination`) with insert-between-stops support, reordering, arrival/departure notes, and per-leg travel modes (`Car/Cab`, `Bus`, `Train`, `Flight`, `Bike`, `Walking`).
-2. **Collaborate** — Shareable invite links & join codes, `Trip Admin` vs `Member` roles, late-joiner & early-leaver date tracking, and real-time multi-user sync.
-3. **Track** — Fast expense entry supporting Equal, Exact, Percentage, and Shares splits, upfront Fixed Costs, and exact integer minor-unit rounding.
-4. **Settle** — End-of-trip cost analysis with interactive charts (Category Breakdown, Day-Wise Spending Trend, Paid vs. Consumed) and a mathematically minimized settlement plan.
+1. **Plan** — Multi-stop itineraries (`Origin → Intermediate Stops → Destination`) with bilingual domestic & international names, insert-between-stops support, reordering, arrival/departure notes, and per-leg travel modes (`Car/Cab`, `Bus`, `Train`, `Flight`, `Bike`, `Walking`).
+2. **Collaborate** — Shareable invite links & join codes, `Trip Admin` vs `Member` roles, Admin announcements, group decision voting polls, late-joiner & early-leaver date tracking, and real-time multi-user sync.
+3. **Track** — Fast expense entry & post-creation editing for all split types (Equal, Exact, Percentage, Shares), upfront Fixed Costs, universal full-parameter search, and exact integer minor-unit rounding.
+4. **Settle & Review** — End-of-trip cost analysis with interactive charts, personalised per-member "Who Pays Whom" tables, Member-to-Admin payment approval requests (highlighting paid balances in blue and pending requests in yellow), and post-trip reviews with member upvotes.
 
 ---
 
@@ -36,20 +36,26 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
 ### 1. Landing Hub & Pre-Filled Rajasthan Demo Trip
 ![TripSplit Home](docs/screenshots/01-home.png)
 
-### 2. Multi-Stop Route Planner, Mixed Travel Modes & Interactive Leaflet Map
+### 2. Multi-Stop Route Planner, Bilingual Stop Names & Map with Zoom/Distance Scale
 ![Multi-Stop Route and Map](docs/screenshots/02-route-map.png)
 
-### 3. Expense Tracker with Fixed Upfront Costs & Auto-Excluded Late Joiners
+### 3. Expense Tracker — Edit Any Expense & Universal Full-Parameter Search
 ![Expenses Tracker](docs/screenshots/03-expenses.png)
 
-### 4. Live Running Net Balances, Role Controls, Invite Link & Activity Feed
+### 4. Live Balances with Admin Payment Approval Queue & Blue Paid Highlights
 ![Balances and Group Management](docs/screenshots/04-balances-group.png)
 
-### 5. End-of-Trip Minimised Settlement Plan (Who Pays Whom)
-![Minimised Settlement Plan](docs/screenshots/05-settlement-plan.png)
+### 5. Admin Announcements & Group Decision Voting Polls
+![Announcements and Voting Polls](docs/screenshots/07-notices-polls.png)
 
-### 6. Category-Wise Breakdown, Day-Wise Trend & Paid vs. Consumed Charts
+### 6. Minimised Settlement Plan & Personalised Per-Member Payment Table
+![Minimised Settlement Plan and Personalised Table](docs/screenshots/05-settlement-plan.png)
+
+### 7. Category-Wise Breakdown, Day-Wise Trend & Paid vs. Consumed Charts
 ![Analytics Charts and Fairness Ledger](docs/screenshots/06-analytics-charts.png)
+
+### 8. Post-Trip Reviews & Member Upvotes (Unlocked After Trip Closes)
+![Post-Trip Reviews and Upvotes](docs/screenshots/08-post-trip-reviews.png)
 
 ---
 
@@ -59,21 +65,21 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
   - Create trips with name, origin, intermediate stops, destination, start/end dates, and base currency (`INR ₹`, `USD $`, `EUR €`, `GBP £`, `JPY ¥`, `AED`, `SGD`, `AUD`).
   - Invite via shareable link (`/join/[code]`) or 6-character join code (`RAJ2026`).
   - Join ongoing trips anytime with recorded `joinedAt` date/time; mark members as `Left / Inactive` from a chosen `leftAt` date/time.
-  - Role-based permissions: **Trip Admin** (manages members, roles, exit dates, late-joiner overrides, trip settings, close/reopen trip) vs **Member**.
+  - Role-based permissions: **Trip Admin** (manages members, roles, exit dates, late-joiner overrides, announcements, payment approvals, close/reopen trip) vs **Member**.
   - Multi-user shared persistence with real-time sync (Supabase Realtime, Firebase Firestore `onSnapshot`, or Server-Sent Events `/api/trips/[id]/events`) + manual refresh button.
 - **Route Planning with Multiple Stops (4.2)**
   - Origin, destination, and unlimited intermediate stops.
   - Add, **Insert Stop Between Any Two Stops**, edit, remove, and reorder stops (`↑` / `↓`) with automatic leg reconciliation.
   - Per-leg travel mode selector supporting all 6 required modes: **Car/Cab, Bus, Train, Flight, Bike/Two-wheeler, Walking**.
-  - Each stop stores planned arrival/departure date & time, duration of stay, coordinates, and notes.
+  - Each stop stores planned arrival/departure date & time, duration of stay, coordinates, bilingual names, and notes.
 - **Expense Tracking (4.3)**
-  - Title, amount, category (`stay`, `food`, `transport`, `activities`, `shopping`, `other`), date, single payer, optional route stop link, and selected participants.
-  - Supports **Equal** and **Exact** splits (plus **Percentage** and **Shares** bonus split types).
+  - Title, amount, category (`stay`, `food`, `transport`, `activities`, `shopping`, `other`), date, any member (admin or non-admin) as payer, optional route stop link, and selected participants.
+  - Supports **Equal** and **Exact** splits (plus **Percentage** and **Shares** split types), with full **post-creation editing** for all saved expense types.
   - **Inherent / Fixed Upfront Costs** flag for pre-booked hotels, tickets, cabs, and rentals.
   - **Late-Joiner & Early-Leaver Auto-Eligibility** with explicit **Admin Override** support.
   - **Exact Minor-Unit Rounding** so split totals always add up to the exact expense total.
 - **Live Balances (4.4)**
-  - Running net balance (`Total Paid − Total Consumed`) per member visible throughout the trip.
+  - Running net balance (`Total Paid − Total Consumed`) per member visible throughout the trip, updated live with Admin-approved paid statuses.
 - **End-of-Trip Analysis & Settlement (4.5)**
   - Total trip cost, average per-person spend, fixed vs. variable split.
   - Interactive Category-Wise Donut Chart, Day-Wise Spending Trend (daily bars + cumulative curve), and Paid vs. Consumed Grouped Bar Chart + Fairness Ledger.
@@ -85,12 +91,14 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
 
 All extra features listed below work live on the deployed site:
 
-1. **Interactive Multi-Stop Route Map (Leaflet + OpenStreetMap)** — Automatically geocodes stops, renders numbered origin/stop/destination markers with anti-overlap label staggering, and draws travel-mode-styled polylines with estimated Haversine road/rail distances and travel times.
-2. **Smart Stop Insights (Must-Visit Places, Local Food & Travel Tips)** — Expandable guide per stop with curated offline intelligence for major cities plus optional Gemini API enhancement (`/api/suggestions`) with automatic graceful fallback (strictly for travel suggestions — never used for money math).
-3. **Real-Time Multi-User Sync & Trip Activity Feed** — Live cross-browser updates via Supabase Realtime, Firebase Firestore `onSnapshot`, or Next.js Server-Sent Events (SSE), accompanied by a chronological audit log of every route, member, expense, and settlement update.
-4. **Pre-Filled Interactive "Rajasthan Royal Circuit" Demo + One-Click Reset** — Implements the full Section 9 scenario out of the box (Delhi → Jaipur → Ajmer → Pushkar → Udaipur, late-joiner Neha on Day 4, fixed upfront hotel cost, uneven 3-way split rounding, partial shopping split) plus an instant **Persona Switcher** to test Admin vs Member rules without creating multiple accounts.
-5. **Flexible Splits (Percentage & Shares) + Settlement Payment Tracking** — Beyond Equal & Exact splits, supports largest-remainder Percentage and Share splits, plus per-transfer **"Mark Paid"** settlement tracking.
-6. **One-Click Share & Export Toolkit** — Copy WhatsApp/text-ready settlement breakdown, export full expenses + settlement ledger to **CSV**, or print/save a clean **PDF report**.
+1. **Bilingual Domestic & International Destination Names** — Domestic stops display their regional state-language name alongside English (e.g. `Jaipur · जयपुर`, `Bengaluru · ಬೆಂಗಳೂರು`, `Goa · गोंय`, `Kochi · കൊച്ചി`, `Kolkata · কলকাতা`), while international destinations display English alongside native script (e.g. `Tokyo · 東京`, `Dubai · دبي`, `Bangkok · กรุงเทพมหานคร`, `Seoul · 서울`, `Athens · Αθήνα`).
+2. **Interactive Multi-Stop Route Map with Zoom Scale Slider & Distance Scale** — Plots numbered bilingual markers with anti-overlap label staggering, color-coded travel-mode polylines, metric & imperial distance scale bar (`km` / `mi`), interactive continuous zoom slider (`2x–16x`) + `+`/`-` + `Fit Route` reset, and Haversine travel-time estimates.
+3. **Full-Parameter Expense Search & Post-Creation Editing** — Edit any saved expense (changing amounts, split types, participants, fixed-cost status, dates, or payers) and search across **every** expense parameter simultaneously (title, amount, individual split amounts, payer, participants, category, date, `fixed`/`regular`, `equal`/`exact`, stop English/regional name, and notes).
+4. **Member-to-Admin Payment Approval Workflow with Color-Coded Balances** — After paying their share, members submit a payment approval request (with optional UPI/transaction ref). Requests appear in an **Admin Approval Queue** highlighted in **yellow** (`Pending Admin Approval`); once approved by a Trip Admin, the member's balance updates and highlights in **blue** (`Paid & Approved`).
+5. **Personalised Per-Member "Who Pays Whom" Data Table** — Dedicated per-user settlement table (switchable across every trip member) displaying direction (`Pays` vs `Receives from`), raw pairwise expense net, minimised transfer amount, and live payment approval status.
+6. **Trip Announcements & Group Decision Voting Polls (`Notices & Polls` Tab)** — Admins publish pinned/priority announcements (`Update`, `Important`, `Urgent`), and group members create and vote live on trip decision polls with percentage bars, voter avatars, and winner badges.
+7. **Post-Trip Reviews & Upvotes** — Unlocks once the Trip Admin closes the trip; members rate the trip (1–5 stars), pick a favorite stop, post comments, and upvote favorite reviews.
+8. **Curated Local Stop Guide & Subtle Tactile Micro-Interactions** — Expandable per-stop guide (places to visit, local food, group tips) with zero vendor branding, subtle macOS-dock-style hover lift on key action controls, CSV/Print export, WhatsApp-ready summary copy, and a pre-filled Rajasthan Demo Trip with one-click reset.
 
 ---
 
@@ -145,7 +153,7 @@ Every member carries `joinedAt` and optional `leftAt`. For any expense dated `ex
 
 ## Edge Cases Handled (Spec Section 5)
 
-All 9 required edge cases are enforced in code and covered by automated unit tests (`npm test`):
+All 9 required edge cases plus all add-on workflows are enforced in code and covered by automated unit tests (`npm test` — **14/14 passing**):
 
 | # | Scenario | Behaviour Implemented & Tested |
 |---|---|---|
@@ -170,7 +178,7 @@ All 9 required edge cases are enforced in code and covered by automated unit tes
   - **Firebase** (`firebase` Firestore + `onSnapshot` Realtime)
   - **PostgreSQL** (`pg` Pool via `DATABASE_URL` + Server-Sent Events `/api/trips/[id]/events`)
   - **Zero-Config Local Server DB** (atomic file-locked JSON persistence + SSE for instant local dev)
-- **Testing:** Vitest (`src/lib/__tests__/finance.test.ts` — 9/9 passing)
+- **Testing:** Vitest (`src/lib/__tests__/finance.test.ts` — 14/14 passing)
 
 ---
 
@@ -186,7 +194,7 @@ git clone <your-github-repo-url>
 cd tripsplit
 cp .env.example .env.local   # Optional: leave blank to use built-in persistent Server DB + SSE
 npm install
-npm test                     # Run all 9 deterministic finance & edge-case tests
+npm test                     # Run all 14 deterministic finance, edge-case & add-on tests
 npm run dev                  # Starts at http://localhost:3000
 ```
 
@@ -204,7 +212,7 @@ See [`.env.example`](./.env.example). **No API keys or secrets are committed to 
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional (Supabase mode) | Supabase anon/public key |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` (+ `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`) | Optional (Firebase mode) | Firebase Firestore real-time backend |
 | `DATABASE_URL` | Optional (Render/Railway/Neon) | PostgreSQL connection string for server API routes |
-| `GEMINI_API_KEY` | Optional | Enhances stop food/places suggestions (falls back gracefully to curated offline guide; never used for money calculations) |
+| `LLM_API_ENDPOINT`, `LLM_API_KEY`, `LLM_MODEL` | Optional | Vendor-neutral OpenAI-compatible endpoint for travel suggestions (falls back gracefully to curated offline guide; never used for money calculations) |
 
 ---
 

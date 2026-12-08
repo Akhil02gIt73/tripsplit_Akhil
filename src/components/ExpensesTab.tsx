@@ -7,6 +7,7 @@ import {
   Calendar,
   Car,
   Compass,
+  Edit3,
   MapPin,
   Plus,
   Receipt,
@@ -16,13 +17,17 @@ import {
   Tag,
   Trash2,
   Utensils,
+  X,
 } from "lucide-react";
 import {
   CATEGORY_META,
   formatMoney,
   getMemberEligibility,
+  matchesExpenseSearch,
 } from "@/lib/finance";
+import { resolveStopBilingual } from "@/lib/travelGuide";
 import type {
+  Expense,
   ExpenseCategory,
   Trip,
   TripAnalysis,
@@ -36,6 +41,7 @@ interface ExpensesTabProps {
   activeMember: TripMember;
   busy: boolean;
   onOpenAdd: () => void;
+  onEditExpense: (expense: Expense) => void;
   onAction: (action: TripAction) => Promise<void>;
 }
 
@@ -62,6 +68,7 @@ export default function ExpensesTab({
   activeMember,
   busy,
   onOpenAdd,
+  onEditExpense,
   onAction,
 }: ExpensesTabProps) {
   const [search, setSearch] = useState("");
@@ -78,26 +85,15 @@ export default function ExpensesTab({
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return [...trip.expenses]
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .filter((exp) => {
         if (catFilter !== "all" && exp.category !== catFilter) return false;
         if (typeFilter === "fixed" && !exp.isFixedCost) return false;
         if (typeFilter === "regular" && exp.isFixedCost) return false;
-        if (q) {
-          const payer = memberMap.get(exp.paidById)?.name.toLowerCase() ?? "";
-          const stop = exp.stopId ? stopMap.get(exp.stopId)?.name.toLowerCase() ?? "" : "";
-          return (
-            exp.title.toLowerCase().includes(q) ||
-            payer.includes(q) ||
-            stop.includes(q) ||
-            (exp.notes?.toLowerCase().includes(q) ?? false)
-          );
-        }
-        return true;
+        return matchesExpenseSearch(exp, search, memberMap, stopMap, trip.currency);
       });
-  }, [trip.expenses, catFilter, typeFilter, search, memberMap, stopMap]);
+  }, [trip.expenses, catFilter, typeFilter, search, memberMap, stopMap, trip.currency]);
 
   return (
     <div className="space-y-5">
@@ -119,7 +115,7 @@ export default function ExpensesTab({
             {formatMoney(analysis.fixedCostMinor, trip.currency)}
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
-            Hotels, tickets & pre-bookings
+            Hotels, tickets &amp; pre-bookings
           </div>
         </div>
 
@@ -129,7 +125,7 @@ export default function ExpensesTab({
             {formatMoney(analysis.variableCostMinor, trip.currency)}
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
-            Meals, cabs, scooters & sights
+            Meals, cabs, scooters &amp; sights
           </div>
         </div>
 
@@ -144,18 +140,28 @@ export default function ExpensesTab({
         </div>
       </div>
 
-      {/* Filters & Quick Add Bar */}
+      {/* Universal Full-Parameter Search & Filter Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <div className="relative min-w-[240px] flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search title, payer, stop..."
+              placeholder="Search any field: title, member, amount, date, category, exact, fixed, stop..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs outline-none focus:border-brand-500 focus:bg-white"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-xs outline-none focus:border-brand-500 focus:bg-white"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <select
@@ -171,13 +177,13 @@ export default function ExpensesTab({
             ))}
           </select>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold">
+          <div className="dock-group inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold">
             {(["all", "fixed", "regular"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
-                className={`rounded-lg px-2.5 py-1.5 capitalize transition ${
+                className={`dock-btn rounded-lg px-2.5 py-1.5 capitalize ${
                   typeFilter === t
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-500 hover:text-slate-800"
@@ -193,7 +199,7 @@ export default function ExpensesTab({
           <button
             type="button"
             onClick={onOpenAdd}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700"
+            className="dock-btn inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
           >
             <Plus className="h-4 w-4" />
             Add Expense
@@ -210,18 +216,18 @@ export default function ExpensesTab({
           <h3 className="mt-3 text-sm font-bold text-slate-800">
             {trip.expenses.length === 0
               ? "No expenses logged yet"
-              : "No expenses match your filters"}
+              : "No expenses match your search"}
           </h3>
           <p className="mt-1 max-w-sm text-xs text-slate-500">
             {trip.expenses.length === 0
-              ? "Add upfront fixed costs (hotels, train tickets) or split meals and transport as your trip progresses."
-              : "Try clearing the search query or switching category filters."}
+              ? "Any member (admin or non-admin) can log upfront fixed costs or on-trip expenses for the group."
+              : "You can search across any field (e.g. 'Neha', '9000', 'exact', '2026-12-04', 'fixed', 'Jaipur', or 'transport')."}
           </p>
           {trip.status === "active" && trip.expenses.length === 0 && (
             <button
               type="button"
               onClick={onOpenAdd}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
+              className="dock-btn mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
             >
               <Plus className="h-4 w-4" /> Log First Expense
             </button>
@@ -233,14 +239,20 @@ export default function ExpensesTab({
             const catMeta = CATEGORY_META[exp.category] ?? CATEGORY_META.other;
             const payer = memberMap.get(exp.paidById);
             const stop = exp.stopId ? stopMap.get(exp.stopId) : null;
+            const stopBilingual = stop ? resolveStopBilingual(stop) : null;
             const hasOverride = exp.splits.some((s) => s.adminOverride);
 
-            // Identify any members excluded because of late join or early exit on this date
             const excludedByDate = trip.members.filter(
               (m) =>
                 !exp.splits.some((s) => s.memberId === m.id) &&
                 !getMemberEligibility(m, exp.date).eligible
             );
+
+            const canEdit =
+              trip.status === "active" &&
+              (activeMember.role === "admin" ||
+                exp.createdById === activeMember.id ||
+                exp.paidById === activeMember.id);
 
             const canDelete =
               trip.status === "active" &&
@@ -280,6 +292,11 @@ export default function ExpensesTab({
                             Admin Override
                           </span>
                         )}
+                        {exp.updatedAt && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                            Edited
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -296,17 +313,17 @@ export default function ExpensesTab({
                         <span className="capitalize">
                           {exp.splitType} split ({exp.splits.length})
                         </span>
-                        {stop && (
+                        {stopBilingual && (
                           <span className="inline-flex items-center gap-0.5 text-slate-600">
                             <MapPin className="h-3 w-3 text-slate-400" />
-                            {stop.name}
+                            {stopBilingual.combinedLabel}
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <div className="text-right">
                       <div className="font-mono text-base font-extrabold text-slate-900 tabular-nums sm:text-lg">
                         {formatMoney(exp.amountMinor, trip.currency)}
@@ -315,6 +332,17 @@ export default function ExpensesTab({
                         Sum verified exact
                       </div>
                     </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title="Edit expense"
+                        onClick={() => onEditExpense(exp)}
+                        className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-brand-50 hover:text-brand-600"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                    )}
                     {canDelete && (
                       <button
                         type="button"
@@ -327,7 +355,7 @@ export default function ExpensesTab({
                             payload: { expenseId: exp.id },
                           })
                         }
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="dock-btn rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

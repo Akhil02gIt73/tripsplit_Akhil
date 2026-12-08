@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 /**
  * Stop Travel & Food Suggestions API (Spec Section 7 & 9.8).
  * Strictly for travel suggestions — NEVER used for money or settlement calculations.
- * Uses optional GEMINI_API_KEY when present, with graceful fallback to curated built-in guide.
+ * Uses curated offline travel intelligence by default, with optional neutral LLM
+ * enhancement when LLM_API_ENDPOINT + LLM_API_KEY are configured (graceful fallback).
  */
 export async function GET(req: NextRequest) {
   const stop = req.nextUrl.searchParams.get("stop")?.trim() || "";
@@ -15,37 +16,36 @@ export async function GET(req: NextRequest) {
   }
 
   const fallback = getStopSuggestions(stop);
-  const apiKey = process.env.GEMINI_API_KEY;
+  const endpoint = process.env.LLM_API_ENDPOINT;
+  const apiKey = process.env.LLM_API_KEY;
 
-  if (!apiKey || fallback.source === "curated") {
+  if (!endpoint || !apiKey || fallback.source === "curated") {
     return NextResponse.json(fallback);
   }
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `Return ONLY valid JSON (no markdown) for the travel stop "${stop}" with keys: tagline (string, max 10 words), mustVisit (array of 4 short place names), localFood (array of 4 short dish names), bestTip (1 concise sentence for a group of friends).`,
-                },
-              ],
-            },
-          ],
-        }),
-        signal: AbortSignal.timeout(4500),
-      }
-    );
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: process.env.LLM_MODEL || "gpt-4o-mini",
+        messages: [
+          {
+            role: "user",
+            content: `Return ONLY valid JSON (no markdown) for the travel stop "${stop}" with keys: tagline (string, max 10 words), mustVisit (array of 4 short place names), localFood (array of 4 short dish names), bestTip (1 concise sentence for a group of friends).`,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(4500),
+    });
 
     if (!res.ok) return NextResponse.json(fallback);
     const data = await res.json();
     const text: string =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      data?.choices?.[0]?.message?.content ?? "";
     const cleaned = text.replace(/```json|```/g, "").trim();
     const parsed = JSON.parse(cleaned);
     if (
@@ -58,12 +58,11 @@ export async function GET(req: NextRequest) {
         mustVisit: parsed.mustVisit.slice(0, 4),
         localFood: parsed.localFood.slice(0, 4),
         bestTip: typeof parsed.bestTip === "string" ? parsed.bestTip : fallback.bestTip,
-        source: "gemini",
+        source: "smart",
       });
     }
     return NextResponse.json(fallback);
   } catch {
-    // Graceful fallback if API limit, timeout, or network error occurs
     return NextResponse.json(fallback);
   }
 }
