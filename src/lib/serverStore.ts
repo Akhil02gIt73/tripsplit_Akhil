@@ -6,6 +6,7 @@ import { applyTripAction, type TripAction } from "./mutations";
 import { publishTripUpdate } from "./realtimeBus";
 import { reconcileLegs } from "./route";
 import { lookupCityGuide } from "./travelGuide";
+import { queryNominatim } from "./geocoding";
 import type { CurrencyCode, RouteStop, StorageMode, Trip } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -204,29 +205,32 @@ export async function createTripServer(input: {
     input.destination.trim(),
   ];
 
-  const stops: RouteStop[] = stopNames.map((name, idx) => {
-    const guide = lookupCityGuide(name);
-    return {
-      id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      name: guide ? guide.name : name,
-      regionalName: guide?.regionalName,
-      order: idx,
-      arrivalAt: idx === 0 ? `${input.startDate}T08:00` : `${input.startDate}T12:00`,
-      departureAt:
-        idx === stopNames.length - 1
-          ? `${input.endDate}T18:00`
-          : `${input.startDate}T14:00`,
-      durationLabel:
-        idx === 0
-          ? "Origin"
-          : idx === stopNames.length - 1
-            ? "Destination"
-            : "1 day",
-      notes: "",
-      lat: guide?.lat,
-      lng: guide?.lng,
-    };
-  });
+  const stops: RouteStop[] = await Promise.all(
+    stopNames.map(async (name, idx) => {
+      const guide = lookupCityGuide(name);
+      const geo = guide ? null : await queryNominatim(name);
+      return {
+        id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        name: guide ? guide.name : name,
+        regionalName: guide?.regionalName ?? geo?.regionalName,
+        order: idx,
+        arrivalAt: idx === 0 ? `${input.startDate}T08:00` : `${input.startDate}T12:00`,
+        departureAt:
+          idx === stopNames.length - 1
+            ? `${input.endDate}T18:00`
+            : `${input.startDate}T14:00`,
+        durationLabel:
+          idx === 0
+            ? "Origin"
+            : idx === stopNames.length - 1
+              ? "Destination"
+              : "1 day",
+        notes: "",
+        lat: guide?.lat ?? geo?.lat,
+        lng: guide?.lng ?? geo?.lng,
+      };
+    })
+  );
 
   const legs = reconcileLegs(stops, [], "car");
 

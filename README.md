@@ -97,6 +97,7 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
 - **Interactive Multi-Stop Leaflet Map with Zoom Scale & Distance Scale:**
   - Live **metric (`km`) & imperial (`mi`) distance scale bar** directly on the map.
   - Custom **continuous vertical Zoom Scale Slider (`2x–16x`)** with `+` / `-` buttons, live zoom-level indicator, scroll-wheel zoom, and one-click **Fit Route** reset.
+  - **Worldwide Automatic Geocoding + Custom Coordinates:** Built-in instant `CITY_DIRECTORY` lookup backed by automatic **OpenStreetMap Nominatim** geocoding (`/api/geocode`) with graceful offline fallback — plus optional manual **Latitude / Longitude** inputs and an **Auto-Locate** button when adding or editing any stop, so any city worldwide (e.g. Berlin, Reykjavik, Sydney) plots seamlessly on the map.
   - Numbered Origin / Stop / Destination pins with anti-overlap label staggering, bilingual popups, color-coded travel-mode polylines, and deterministic Haversine distance & travel-time estimates per leg.
 - **Curated Local Stop Guide (Must-Visit Places, Local Food & Group Tips):** Expandable per-stop travel guide with offline curated intelligence for major domestic and international destinations, plus optional vendor-neutral LLM enhancement (`/api/suggestions`) that falls back gracefully and is **never** used for money calculations.
 

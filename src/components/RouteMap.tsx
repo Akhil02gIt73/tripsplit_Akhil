@@ -5,6 +5,7 @@ import { Maximize2, Minus, Plus } from "lucide-react";
 import type { RouteLeg, RouteStop } from "@/lib/types";
 import { TRAVEL_MODE_META } from "@/lib/route";
 import { lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
+import { geocodeStopClient } from "@/lib/geocoding";
 import "leaflet/dist/leaflet.css";
 
 interface RouteMapProps {
@@ -28,6 +29,41 @@ export default function RouteMap({
   const layerGroupRef = useRef<import("leaflet").LayerGroup | null>(null);
   const boundsRef = useRef<[number, number][]>([]);
   const [zoomLevel, setZoomLevel] = useState(6);
+  const [resolvedCoords, setResolvedCoords] = useState<
+    Record<string, [number, number]>
+  >({});
+
+  // Auto-geocode any stop lacking explicit lat/lng and not in CITY_DIRECTORY
+  useEffect(() => {
+    let cancelled = false;
+    const missing = stops.filter(
+      (s) =>
+        (typeof s.lat !== "number" || typeof s.lng !== "number") &&
+        !lookupCityGuide(s.name) &&
+        !resolvedCoords[s.id]
+    );
+    if (missing.length === 0) return;
+
+    Promise.all(
+      missing.map(async (s): Promise<[string, [number, number]] | null> => {
+        const res = await geocodeStopClient(s.name);
+        return res ? [s.id, [res.lat, res.lng]] : null;
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const additions: Record<string, [number, number]> = {};
+      for (const item of results) {
+        if (item) additions[item[0]] = item[1];
+      }
+      if (Object.keys(additions).length > 0) {
+        setResolvedCoords((prev) => ({ ...prev, ...additions }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stops, resolvedCoords]);
 
   useEffect(() => {
     let active = true;
@@ -74,8 +110,9 @@ export default function RouteMap({
 
       for (const s of sortedStops) {
         const guide = lookupCityGuide(s.name);
-        const lat = s.lat ?? guide?.lat;
-        const lng = s.lng ?? guide?.lng;
+        const fallback = resolvedCoords[s.id];
+        const lat = s.lat ?? guide?.lat ?? fallback?.[0];
+        const lng = s.lng ?? guide?.lng ?? fallback?.[1];
         if (typeof lat === "number" && typeof lng === "number") {
           stopCoords.set(s.id, [lat, lng]);
         }
@@ -191,7 +228,7 @@ export default function RouteMap({
     return () => {
       active = false;
     };
-  }, [stops, legs, selectedStopId, onSelectStop]);
+  }, [stops, legs, selectedStopId, onSelectStop, resolvedCoords]);
 
   useEffect(() => {
     return () => {
@@ -222,7 +259,8 @@ export default function RouteMap({
   const mappedCount = stops.filter(
     (s) =>
       (typeof s.lat === "number" && typeof s.lng === "number") ||
-      Boolean(lookupCityGuide(s.name))
+      Boolean(lookupCityGuide(s.name)) ||
+      Boolean(resolvedCoords[s.id])
   ).length;
 
   return (

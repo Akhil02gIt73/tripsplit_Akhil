@@ -13,6 +13,7 @@ import {
 } from "../finance";
 import { applyTripAction } from "../mutations";
 import { resolveStopBilingual } from "../travelGuide";
+import { clearGeocodeCache, queryNominatim } from "../geocoding";
 import {
   insertStopAtIndex,
   removeStopById,
@@ -499,5 +500,65 @@ describe("TripSplit Deterministic Finance & Edge Cases (Spec Section 5)", () => 
       payload: { reviewId: revId },
     });
     expect(trip.reviews![0].upvoterIds).toEqual(["mem_aman"]);
+  });
+
+  it("Add-On: Automatic geocoding resolves CITY_DIRECTORY fast-path, Nominatim worldwide cities (Berlin), and custom lat/lng", async () => {
+    clearGeocodeCache();
+
+    // 1. Built-in CITY_DIRECTORY fast-path (no network call)
+    const jaipur = await queryNominatim("Jaipur");
+    expect(jaipur).not.toBeNull();
+    expect(jaipur!.source).toBe("directory");
+    expect(jaipur!.lat).toBeCloseTo(26.9124, 3);
+
+    // 2. OpenStreetMap Nominatim lookup for a city not in CITY_DIRECTORY (Berlin)
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify([
+          {
+            lat: "52.5170365",
+            lon: "13.3888599",
+            name: "Berlin",
+            display_name: "Berlin, Germany",
+            namedetails: { name: "Berlin", "name:en": "Berlin" },
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof fetch;
+
+    const berlin = await queryNominatim("Berlin", mockFetch);
+    expect(berlin).not.toBeNull();
+    expect(berlin!.source).toBe("nominatim");
+    expect(berlin!.lat).toBeCloseTo(52.51704, 4);
+    expect(berlin!.lng).toBeCloseTo(13.38886, 4);
+
+    // 3. Graceful fallback when Nominatim fails/times out
+    const failingFetch = (async () => {
+      throw new Error("Network down");
+    }) as unknown as typeof fetch;
+    const unknown = await queryNominatim("AtlantisNowhereCity", failingFetch);
+    expect(unknown).toBeNull();
+
+    // 4. INSERT_STOP & UPDATE_STOP persist custom lat/lng and compute leg distance
+    let trip = createRajasthanDemoTrip();
+    trip = applyTripAction(trip, {
+      type: "INSERT_STOP",
+      actorId: "mem_aman",
+      payload: {
+        insertIndex: trip.stops.length,
+        name: "Berlin",
+        lat: 52.52,
+        lng: 13.405,
+        arrivalAt: "2026-12-07T10:00",
+        departureAt: "2026-12-08T18:00",
+        durationLabel: "2 days",
+        notes: "International extension",
+      },
+    });
+    const berlinStop = trip.stops.find((s) => s.name === "Berlin")!;
+    expect(berlinStop.lat).toBe(52.52);
+    expect(berlinStop.lng).toBe(13.405);
+    const lastLeg = trip.legs[trip.legs.length - 1];
+    expect(lastLeg.distanceKm).toBeGreaterThan(5000);
   });
 });

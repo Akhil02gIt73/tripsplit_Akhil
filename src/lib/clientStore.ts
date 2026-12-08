@@ -19,6 +19,7 @@ import { createRajasthanDemoTrip, DEMO_TRIP_ID } from "./demoData";
 import { applyTripAction, type TripAction } from "./mutations";
 import { reconcileLegs } from "./route";
 import { lookupCityGuide } from "./travelGuide";
+import { geocodeStopClient } from "./geocoding";
 import type { CurrencyCode, RouteStop, StorageMode, Trip } from "./types";
 
 const LOCAL_STORAGE_KEY = "tripsplit_local_trips_v1";
@@ -122,7 +123,7 @@ export interface CreateTripInput {
   creatorEmail?: string;
 }
 
-function buildLocalTrip(input: CreateTripInput): Trip {
+async function buildLocalTrip(input: CreateTripInput): Promise<Trip> {
   const now = new Date().toISOString();
   const id = `trip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -135,22 +136,25 @@ function buildLocalTrip(input: CreateTripInput): Trip {
     ...(input.intermediateStops ?? []).map((s) => s.trim()).filter(Boolean),
     input.destination.trim(),
   ];
-  const stops: RouteStop[] = stopNames.map((name, idx) => {
-    const guide = lookupCityGuide(name);
-    return {
-      id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      name: guide ? guide.name : name,
-      regionalName: guide?.regionalName,
-      order: idx,
-      arrivalAt: `${input.startDate}T09:00`,
-      departureAt: `${input.endDate}T18:00`,
-      durationLabel:
-        idx === 0 ? "Origin" : idx === stopNames.length - 1 ? "Destination" : "1 day",
-      notes: "",
-      lat: guide?.lat,
-      lng: guide?.lng,
-    };
-  });
+  const stops: RouteStop[] = await Promise.all(
+    stopNames.map(async (name, idx) => {
+      const guide = lookupCityGuide(name);
+      const geo = guide ? null : await geocodeStopClient(name);
+      return {
+        id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        name: guide ? guide.name : name,
+        regionalName: guide?.regionalName ?? geo?.regionalName,
+        order: idx,
+        arrivalAt: `${input.startDate}T09:00`,
+        departureAt: `${input.endDate}T18:00`,
+        durationLabel:
+          idx === 0 ? "Origin" : idx === stopNames.length - 1 ? "Destination" : "1 day",
+        notes: "",
+        lat: guide?.lat ?? geo?.lat,
+        lng: guide?.lng ?? geo?.lng,
+      };
+    })
+  );
   return {
     id,
     name: input.name.trim(),
@@ -341,7 +345,7 @@ export async function findTripByJoinCode(code: string): Promise<Trip | null> {
 
 export async function createTrip(input: CreateTripInput): Promise<Trip> {
   if (isSupabaseConfigured()) {
-    const trip = buildLocalTrip(input);
+    const trip = await buildLocalTrip(input);
     const sb = getSupabase();
     const { error } = await sb.from("tripsplit_trips").insert({
       id: trip.id,
@@ -355,7 +359,7 @@ export async function createTrip(input: CreateTripInput): Promise<Trip> {
   }
 
   if (isFirebaseConfigured()) {
-    const trip = buildLocalTrip(input);
+    const trip = await buildLocalTrip(input);
     const db = getFirebaseDb();
     await setDoc(doc(db, "tripsplit_trips", trip.id), trip);
     return trip;
@@ -372,7 +376,7 @@ export async function createTrip(input: CreateTripInput): Promise<Trip> {
     return json.trip as Trip;
   } catch (err) {
     if (err instanceof TypeError) {
-      const trip = buildLocalTrip(input);
+      const trip = await buildLocalTrip(input);
       writeLocalTrip(trip);
       return trip;
     }

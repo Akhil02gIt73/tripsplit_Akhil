@@ -1,6 +1,7 @@
 import { buildValidatedSplits, formatMoney } from "./finance";
 import {
   insertStopAtIndex,
+  reconcileLegs,
   removeStopById,
   reorderStops,
   updateLegMode,
@@ -458,11 +459,21 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
           : s
       );
       const sorted = [...stops].sort((a, b) => a.order - b.order);
+      // Recompute leg distances & ETAs whenever a stop's coordinates or city name changed
+      const legs = reconcileLegs(
+        sorted,
+        current.legs.map((l) => ({
+          ...l,
+          distanceKm: undefined,
+          estimatedDuration: undefined,
+        }))
+      );
       return {
         ...base,
         origin: sorted[0]?.name || base.origin,
         destination: sorted[sorted.length - 1]?.name || base.destination,
         stops: sorted,
+        legs,
         activity: addActivity(base, actor.name, `updated stop "${name}"`, "route"),
       };
     }
