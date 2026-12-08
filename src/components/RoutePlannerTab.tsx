@@ -10,26 +10,22 @@ import {
   Car,
   Clock,
   Compass,
-  Crosshair,
   Edit3,
   Footprints,
   Globe2,
   Lightbulb,
-  Loader2,
-  LocateFixed,
   MapPin,
   Plane,
   Plus,
   Train,
   Trash2,
   Utensils,
-  X,
 } from "lucide-react";
 import type { RouteStop, TravelMode, Trip, TripMember } from "@/lib/types";
 import type { TripAction } from "@/lib/mutations";
 import { ALL_TRAVEL_MODES, TRAVEL_MODE_META } from "@/lib/route";
 import { getStopSuggestions, lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
-import { geocodeStopClient } from "@/lib/geocoding";
+import StopFormModal, { type StopFormState } from "./StopFormModal";
 
 const RouteMap = dynamic(() => import("./RouteMap"), {
   ssr: false,
@@ -38,10 +34,6 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
       Loading interactive route map…
     </div>
   ),
-});
-
-const MapPinPickerModal = dynamic(() => import("./MapPinPickerModal"), {
-  ssr: false,
 });
 
 interface RoutePlannerTabProps {
@@ -68,20 +60,6 @@ function ModeIcon({ mode, className = "h-4 w-4" }: { mode: TravelMode; className
   }
 }
 
-interface StopFormState {
-  mode: "insert" | "edit";
-  insertIndex: number;
-  stopId?: string;
-  name: string;
-  regionalName: string;
-  latStr: string;
-  lngStr: string;
-  arrivalAt: string;
-  departureAt: string;
-  durationLabel: string;
-  notes: string;
-}
-
 export default function RoutePlannerTab({
   trip,
   activeMember,
@@ -93,14 +71,10 @@ export default function RoutePlannerTab({
     sortedStops[1]?.id ?? sortedStops[0]?.id ?? null
   );
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
-  const [showPinPicker, setShowPinPicker] = useState(false);
   const [expandedGuideId, setExpandedGuideId] = useState<string | null>(
     sortedStops[1]?.id ?? null
   );
   const [stopForm, setStopForm] = useState<StopFormState | null>(null);
-  const [geocoding, setGeocoding] = useState(false);
-  const [geoStatus, setGeoStatus] = useState<string | null>(null);
-  const [geoError, setGeoError] = useState<string | null>(null);
   const [guideCache, setGuideCache] = useState<
     Record<
       string,
@@ -115,8 +89,6 @@ export default function RoutePlannerTab({
   >({});
 
   const openInsertModal = (index: number) => {
-    setGeoStatus(null);
-    setGeoError(null);
     setStopForm({
       mode: "insert",
       insertIndex: index,
@@ -132,8 +104,6 @@ export default function RoutePlannerTab({
   };
 
   const openEditModal = (stop: RouteStop) => {
-    setGeoStatus(null);
-    setGeoError(null);
     const bilingual = resolveStopBilingual(stop);
     const guide = lookupCityGuide(stop.name);
     const resolvedLat = stop.lat ?? guide?.lat;
@@ -151,44 +121,6 @@ export default function RoutePlannerTab({
       durationLabel: stop.durationLabel || "",
       notes: stop.notes || "",
     });
-  };
-
-  const handleAutoLocate = async () => {
-    if (!stopForm?.name.trim()) {
-      setGeoError("Enter a city or stop name first.");
-      return;
-    }
-    setGeoError(null);
-    setGeoStatus(null);
-    setGeocoding(true);
-    try {
-      const result = await geocodeStopClient(stopForm.name);
-      if (!result) {
-        setGeoError(
-          `Could not auto-locate "${stopForm.name}". You can still enter latitude & longitude manually below.`
-        );
-        return;
-      }
-      setStopForm((prev) =>
-        prev
-          ? {
-              ...prev,
-              latStr: String(result.lat),
-              lngStr: String(result.lng),
-              regionalName: prev.regionalName.trim() || result.regionalName || "",
-            }
-          : null
-      );
-      setGeoStatus(
-        `Located (${result.lat.toFixed(4)}, ${result.lng.toFixed(4)}) via ${
-          result.source === "directory"
-            ? "Built-in City Directory"
-            : "OpenStreetMap Nominatim"
-        }`
-      );
-    } finally {
-      setGeocoding(false);
-    }
   };
 
   const handleToggleGuide = async (stop: RouteStop) => {
@@ -212,89 +144,6 @@ export default function RoutePlannerTab({
         // Curated offline guide already shown
       }
     }
-  };
-
-  const handleSubmitStop = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!stopForm || !stopForm.name.trim()) return;
-    setGeoError(null);
-
-    let lat: number | undefined;
-    let lng: number | undefined;
-    let regionalName = stopForm.regionalName.trim() || undefined;
-
-    const hasLatInput = stopForm.latStr.trim().length > 0;
-    const hasLngInput = stopForm.lngStr.trim().length > 0;
-
-    if (hasLatInput || hasLngInput) {
-      const parsedLat = Number.parseFloat(stopForm.latStr);
-      const parsedLng = Number.parseFloat(stopForm.lngStr);
-      if (
-        !Number.isFinite(parsedLat) ||
-        !Number.isFinite(parsedLng) ||
-        parsedLat < -90 ||
-        parsedLat > 90 ||
-        parsedLng < -180 ||
-        parsedLng > 180
-      ) {
-        setGeoError(
-          "Please enter valid coordinates: Latitude (-90 to 90) and Longitude (-180 to 180)."
-        );
-        return;
-      }
-      lat = parsedLat;
-      lng = parsedLng;
-    } else {
-      // Automatically geocode any city worldwide (CITY_DIRECTORY -> OpenStreetMap Nominatim)
-      setGeocoding(true);
-      try {
-        const result = await geocodeStopClient(stopForm.name);
-        if (result) {
-          lat = result.lat;
-          lng = result.lng;
-          if (!regionalName && result.regionalName) {
-            regionalName = result.regionalName;
-          }
-        }
-      } finally {
-        setGeocoding(false);
-      }
-    }
-
-    if (stopForm.mode === "insert") {
-      await onAction({
-        type: "INSERT_STOP",
-        actorId: activeMember.id,
-        payload: {
-          insertIndex: stopForm.insertIndex,
-          name: stopForm.name,
-          regionalName,
-          lat,
-          lng,
-          arrivalAt: stopForm.arrivalAt,
-          departureAt: stopForm.departureAt,
-          durationLabel: stopForm.durationLabel,
-          notes: stopForm.notes,
-        },
-      });
-    } else if (stopForm.stopId) {
-      await onAction({
-        type: "UPDATE_STOP",
-        actorId: activeMember.id,
-        payload: {
-          stopId: stopForm.stopId,
-          name: stopForm.name,
-          regionalName: regionalName ?? "",
-          lat,
-          lng,
-          arrivalAt: stopForm.arrivalAt,
-          departureAt: stopForm.departureAt,
-          durationLabel: stopForm.durationLabel,
-          notes: stopForm.notes,
-        },
-      });
-    }
-    setStopForm(null);
   };
 
   const totalDistanceKm = trip.legs.reduce((s, l) => s + (l.distanceKm ?? 0), 0);
@@ -678,255 +527,15 @@ export default function RoutePlannerTab({
         </div>
       </div>
 
-      {/* Add / Insert / Edit Stop Modal */}
+      {/* Add / Insert / Edit Stop Modal (with Auto-Locate & Pin on Map) */}
       {stopForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  {stopForm.mode === "edit"
-                    ? "Edit Route Stop"
-                    : stopForm.insertIndex < sortedStops.length
-                      ? `Insert Stop Between #${stopForm.insertIndex} & #${stopForm.insertIndex + 1}`
-                      : "Add New Route Stop"}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Any city worldwide (e.g. Berlin, Tokyo, Jaipur) is auto-geocoded on save, or enter custom coordinates.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStopForm(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitStop} className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    English Stop Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoFocus
-                    placeholder="e.g. Berlin, Bengaluru, Tokyo"
-                    value={stopForm.name}
-                    onChange={(e) => {
-                      setGeoStatus(null);
-                      setStopForm({ ...stopForm, name: e.target.value });
-                    }}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Regional Name (Auto/Custom)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. ಬೆಂಗಳೂರು, 東京"
-                    value={stopForm.regionalName}
-                    onChange={(e) =>
-                      setStopForm({ ...stopForm, regionalName: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  />
-                </div>
-              </div>
-
-              {/* Optional Map Coordinates + Auto-Locate via Nominatim / Directory */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-700">
-                    Map Coordinates (Optional — Auto-Geocoded)
-                  </span>
-                  <button
-                    type="button"
-                    disabled={geocoding || !stopForm.name.trim()}
-                    onClick={handleAutoLocate}
-                    className="dock-btn inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-[11px] font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-45"
-                  >
-                    {geocoding ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <LocateFixed className="h-3 w-3" />
-                    )}
-                    {geocoding ? "Locating…" : "Auto-Locate"}
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-12 sm:items-end">
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      Latitude (-90 to 90)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="-90"
-                      max="90"
-                      placeholder="e.g. 52.5200"
-                      value={stopForm.latStr}
-                      onChange={(e) =>
-                        setStopForm({ ...stopForm, latStr: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-brand-500"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      Longitude (-180 to 180)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="-180"
-                      max="180"
-                      placeholder="e.g. 13.4050"
-                      value={stopForm.lngStr}
-                      onChange={(e) =>
-                        setStopForm({ ...stopForm, lngStr: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-brand-500"
-                    />
-                  </div>
-                  <div className="col-span-2 sm:col-span-4">
-                    <button
-                      type="button"
-                      onClick={() => setShowPinPicker(true)}
-                      title="Drop a cursor pin directly on the map for any custom or unknown location"
-                      className="dock-btn flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-600 hover:text-white"
-                    >
-                      <Crosshair className="h-3.5 w-3.5" />
-                      Pin on Map
-                    </button>
-                  </div>
-                </div>
-                {geoStatus && (
-                  <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
-                    {geoStatus}
-                  </p>
-                )}
-                {geoError && (
-                  <p className="mt-1.5 text-[11px] font-semibold text-rose-600">
-                    {geoError}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Planned Arrival
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={stopForm.arrivalAt}
-                    onChange={(e) =>
-                      setStopForm({ ...stopForm, arrivalAt: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-brand-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Planned Departure
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={stopForm.departureAt}
-                    onChange={(e) =>
-                      setStopForm({ ...stopForm, departureAt: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-brand-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Duration of Stay
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 2 nights, 5 hours, Day stop"
-                  value={stopForm.durationLabel}
-                  onChange={(e) =>
-                    setStopForm({ ...stopForm, durationLabel: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-brand-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Notes &amp; Plans
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Hotel check-in time, sightseeing plans, meeting point..."
-                  value={stopForm.notes}
-                  onChange={(e) =>
-                    setStopForm({ ...stopForm, notes: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-brand-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStopForm(null)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy || geocoding}
-                  className="dock-btn rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
-                >
-                  {geocoding
-                    ? "Geocoding…"
-                    : stopForm.mode === "edit"
-                      ? "Save Changes"
-                      : "Add Stop to Route"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-      {/* Interactive Map Pinpoint Picker Modal */}
-      {stopForm && showPinPicker && (
-        <MapPinPickerModal
-          stopName={stopForm.name}
-          initialLat={
-            stopForm.latStr.trim() && Number.isFinite(Number(stopForm.latStr))
-              ? Number(stopForm.latStr)
-              : undefined
-          }
-          initialLng={
-            stopForm.lngStr.trim() && Number.isFinite(Number(stopForm.lngStr))
-              ? Number(stopForm.lngStr)
-              : undefined
-          }
-          existingStops={sortedStops}
-          onClose={() => setShowPinPicker(false)}
-          onConfirm={(lat, lng) => {
-            setStopForm({
-              ...stopForm,
-              latStr: lat.toFixed(5),
-              lngStr: lng.toFixed(5),
-            });
-            setGeoError(null);
-            setGeoStatus(`Pinpointed on map (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
-            setShowPinPicker(false);
-          }}
+        <StopFormModal
+          initialForm={stopForm}
+          sortedStops={sortedStops}
+          activeMember={activeMember}
+          busy={busy}
+          onClose={() => setStopForm(null)}
+          onAction={onAction}
         />
       )}
     </div>

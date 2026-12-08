@@ -29,9 +29,15 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  let body: { action?: TripAction };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
   try {
     const { id } = await context.params;
-    const body = (await req.json()) as { action?: TripAction };
     if (!body?.action?.type) {
       return NextResponse.json(
         { error: "Missing trip mutation action." },

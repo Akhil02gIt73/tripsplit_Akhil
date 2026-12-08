@@ -9,7 +9,18 @@ export interface GeocodeResult {
   source: "directory" | "nominatim";
 }
 
+const MAX_CACHE_ENTRIES = 500;
 const memoryCache = new Map<string, GeocodeResult | null>();
+
+function setCacheEntry(key: string, value: GeocodeResult | null): void {
+  if (memoryCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      memoryCache.delete(oldestKey);
+    }
+  }
+  memoryCache.set(key, value);
+}
 
 interface NominatimHit {
   lat?: string;
@@ -72,7 +83,7 @@ export async function queryNominatim(
       displayName: `${guide.name} (${guide.languageLabel})`,
       source: "directory",
     };
-    memoryCache.set(cacheKey, dirResult);
+    setCacheEntry(cacheKey, dirResult);
     return dirResult;
   }
 
@@ -90,7 +101,7 @@ export async function queryNominatim(
     const hits = (await res.json()) as NominatimHit[];
     const parsed = parseNominatimHit(hits?.[0]);
     if (parsed) {
-      memoryCache.set(cacheKey, parsed);
+      setCacheEntry(cacheKey, parsed);
     }
     return parsed;
   } catch {
@@ -126,7 +137,7 @@ export async function geocodeStopClient(
       displayName: `${guide.name} (${guide.languageLabel})`,
       source: "directory",
     };
-    memoryCache.set(cacheKey, dirResult);
+    setCacheEntry(cacheKey, dirResult);
     return dirResult;
   }
 
@@ -135,7 +146,7 @@ export async function geocodeStopClient(
     if (res.ok) {
       const data = (await res.json()) as { found?: boolean; result?: GeocodeResult };
       if (data.found && data.result) {
-        memoryCache.set(cacheKey, data.result);
+        setCacheEntry(cacheKey, data.result);
         return data.result;
       }
       return null;

@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Crosshair, Layers, Minus, Plus, X } from "lucide-react";
 import type { RouteStop } from "@/lib/types";
-import { lookupCityGuide } from "@/lib/travelGuide";
+import {
+  DEFAULT_MAP_CENTER,
+  MAP_MIN_ZOOM,
+  MAP_STYLES,
+  resolveStopCoordinates,
+  type MapStyleId,
+} from "@/lib/mapConfig";
+import { escapeHtml } from "@/lib/utils";
 import "leaflet/dist/leaflet.css";
 
 interface MapPinPickerModalProps {
@@ -15,23 +22,8 @@ interface MapPinPickerModalProps {
   onClose: () => void;
 }
 
-type PickerMapStyle = "osm" | "topo";
-
-const PICKER_STYLES: Record<
-  PickerMapStyle,
-  { label: string; url: string; attribution: string }
-> = {
-  osm: {
-    label: "Street",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
-  },
-  topo: {
-    label: "Terrain",
-    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap",
-  },
-};
+type PickerMapStyle = MapStyleId;
+const PICKER_STYLES = MAP_STYLES;
 
 export default function MapPinPickerModal({
   stopName,
@@ -71,16 +63,14 @@ export default function MapPinPickerModal({
       if (!active || !containerRef.current) return;
 
       // Center on existing initial coords, or first mapped trip stop, or world/India center
-      let startCenter: [number, number] = [26.4, 75.1];
+      let startCenter: [number, number] = DEFAULT_MAP_CENTER;
       let startZoom = 5;
       const existingPoints: [number, number][] = [];
 
       for (const s of existingStops) {
-        const g = lookupCityGuide(s.name);
-        const lat = s.lat ?? g?.lat;
-        const lng = s.lng ?? g?.lng;
-        if (typeof lat === "number" && typeof lng === "number") {
-          existingPoints.push([lat, lng]);
+        const coords = resolveStopCoordinates(s);
+        if (coords) {
+          existingPoints.push(coords);
         }
       }
 
@@ -95,7 +85,7 @@ export default function MapPinPickerModal({
       const map = L.map(containerRef.current, {
         zoomControl: false,
         scrollWheelZoom: true,
-        minZoom: 2,
+        minZoom: MAP_MIN_ZOOM,
         maxZoom: 17,
       }).setView(startCenter, startZoom);
 
@@ -115,26 +105,26 @@ export default function MapPinPickerModal({
 
       // Subtle reference pins for existing trip stops so the user has geographic context
       existingStops.forEach((s, idx) => {
-        const g = lookupCityGuide(s.name);
-        const lat = s.lat ?? g?.lat;
-        const lng = s.lng ?? g?.lng;
-        if (typeof lat !== "number" || typeof lng !== "number") return;
+        const coords = resolveStopCoordinates(s);
+        if (!coords) return;
+        const safeStopName = escapeHtml(s.name);
         const refIcon = L.divIcon({
           className: "tripsplit-pin",
           html: `<div style="display:flex;align-items:center;gap:4px;transform:translate(-10px,-10px);opacity:0.78;">
             <div style="width:20px;height:20px;border-radius:999px;background:#334155;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;">${idx + 1}</div>
-            <div style="background:rgba(255,255,255,0.92);color:#334155;font-size:10px;font-weight:600;padding:1px 5px;border-radius:5px;border:1px solid #cbd5e1;white-space:nowrap;">${s.name}</div>
+            <div style="background:rgba(255,255,255,0.92);color:#334155;font-size:10px;font-weight:600;padding:1px 5px;border-radius:5px;border:1px solid #cbd5e1;white-space:nowrap;">${safeStopName}</div>
           </div>`,
           iconSize: [20, 20],
         });
-        L.marker([lat, lng], { icon: refIcon, interactive: false }).addTo(map);
+        L.marker(coords, { icon: refIcon, interactive: false }).addTo(map);
       });
 
+      const safePickedLabel = escapeHtml(stopName.trim() || "Selected Stop");
       const makePinIcon = () =>
         L.divIcon({
           className: "tripsplit-pin",
           html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-16px,-34px);">
-            <div style="background:#1a5fec;color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;border:2px solid #fff;box-shadow:0 4px 12px rgba(26,95,236,0.45);">${stopName.trim() || "Selected Stop"}</div>
+            <div style="background:#1a5fec;color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;border:2px solid #fff;box-shadow:0 4px 12px rgba(26,95,236,0.45);">${safePickedLabel}</div>
             <div style="width:14px;height:14px;border-radius:999px;background:#ef4444;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,0.4);margin-top:2px;"></div>
           </div>`,
           iconSize: [32, 36],

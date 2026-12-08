@@ -25,21 +25,26 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  let body: {
+    name?: string;
+    description?: string;
+    origin?: string;
+    destination?: string;
+    intermediateStops?: string[];
+    startDate?: string;
+    endDate?: string;
+    currency?: CurrencyCode;
+    creatorName?: string;
+    creatorEmail?: string;
+  };
   try {
-    const body = (await req.json()) as {
-      name?: string;
-      description?: string;
-      origin?: string;
-      destination?: string;
-      intermediateStops?: string[];
-      startDate?: string;
-      endDate?: string;
-      currency?: CurrencyCode;
-      creatorName?: string;
-      creatorEmail?: string;
-    };
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
 
-    if (!body.name?.trim() || !body.origin?.trim() || !body.destination?.trim()) {
+  try {
+    if (!body?.name?.trim() || !body?.origin?.trim() || !body?.destination?.trim()) {
       return NextResponse.json(
         { error: "Trip name, origin, and destination are required." },
         { status: 400 }

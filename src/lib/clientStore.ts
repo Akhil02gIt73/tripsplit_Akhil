@@ -17,10 +17,11 @@ import {
 } from "firebase/firestore";
 import { createRajasthanDemoTrip, DEMO_TRIP_ID } from "./demoData";
 import { applyTripAction, type TripAction } from "./mutations";
-import { reconcileLegs } from "./route";
-import { lookupCityGuide } from "./travelGuide";
 import { geocodeStopClient } from "./geocoding";
-import type { CurrencyCode, RouteStop, StorageMode, Trip } from "./types";
+import { buildTripDocument, type CreateTripInput } from "./tripFactory";
+import type { StorageMode, Trip } from "./types";
+
+export type { CreateTripInput };
 
 const LOCAL_STORAGE_KEY = "tripsplit_local_trips_v1";
 const BROADCAST_CHANNEL = "tripsplit_sync_channel";
@@ -110,95 +111,8 @@ function writeLocalTrip(trip: Trip): void {
   }
 }
 
-export interface CreateTripInput {
-  name: string;
-  description?: string;
-  origin: string;
-  destination: string;
-  intermediateStops?: string[];
-  startDate: string;
-  endDate: string;
-  currency: CurrencyCode;
-  creatorName: string;
-  creatorEmail?: string;
-}
-
 async function buildLocalTrip(input: CreateTripInput): Promise<Trip> {
-  const now = new Date().toISOString();
-  const id = `trip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let joinCode = "";
-  for (let i = 0; i < 6; i++) {
-    joinCode += chars[Math.floor(Math.random() * chars.length)];
-  }
-  const stopNames = [
-    input.origin.trim(),
-    ...(input.intermediateStops ?? []).map((s) => s.trim()).filter(Boolean),
-    input.destination.trim(),
-  ];
-  const stops: RouteStop[] = await Promise.all(
-    stopNames.map(async (name, idx) => {
-      const guide = lookupCityGuide(name);
-      const geo = guide ? null : await geocodeStopClient(name);
-      return {
-        id: `stop_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-        name: guide ? guide.name : name,
-        regionalName: guide?.regionalName ?? geo?.regionalName,
-        order: idx,
-        arrivalAt: `${input.startDate}T09:00`,
-        departureAt: `${input.endDate}T18:00`,
-        durationLabel:
-          idx === 0 ? "Origin" : idx === stopNames.length - 1 ? "Destination" : "1 day",
-        notes: "",
-        lat: guide?.lat ?? geo?.lat,
-        lng: guide?.lng ?? geo?.lng,
-      };
-    })
-  );
-  return {
-    id,
-    name: input.name.trim(),
-    description: input.description?.trim() || "",
-    origin: input.origin.trim(),
-    destination: input.destination.trim(),
-    startDate: input.startDate,
-    endDate: input.endDate,
-    currency: input.currency,
-    joinCode,
-    status: "active",
-    closedAt: null,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    members: [
-      {
-        id: `mem_${Date.now().toString(36)}_admin`,
-        name: input.creatorName.trim() || "Trip Admin",
-        email: input.creatorEmail?.trim() || undefined,
-        avatarColor: "#2563eb",
-        role: "admin",
-        status: "active",
-        joinedAt: `${input.startDate}T08:00`,
-        leftAt: null,
-      },
-    ],
-    stops,
-    legs: reconcileLegs(stops, [], "car"),
-    expenses: [],
-    settlementPayments: [],
-    announcements: [],
-    polls: [],
-    reviews: [],
-    activity: [
-      {
-        id: `act_${Date.now().toString(36)}`,
-        actorName: input.creatorName.trim() || "Trip Admin",
-        action: `created "${input.name.trim()}" (${stopNames.join(" → ")})`,
-        timestamp: now,
-        kind: "trip",
-      },
-    ],
-  };
+  return buildTripDocument(input, geocodeStopClient);
 }
 
 // --- Unified Client API -----------------------------------------------------

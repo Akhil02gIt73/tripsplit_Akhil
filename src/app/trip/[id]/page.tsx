@@ -29,6 +29,7 @@ import {
   subscribeToTrip,
 } from "@/lib/clientStore";
 import { computeTripAnalysis, formatMoney } from "@/lib/finance";
+import { copyToClipboard } from "@/lib/utils";
 import { DEMO_TRIP_ID } from "@/lib/demoData";
 import type { TripAction } from "@/lib/mutations";
 import type { Expense, StorageMode, Trip } from "@/lib/types";
@@ -582,9 +583,10 @@ export default function TripWorkspacePage() {
                   <button
                     type="button"
                     onClick={async () => {
-                      await navigator.clipboard.writeText(shareUrl);
-                      setCopiedLink(true);
-                      setTimeout(() => setCopiedLink(false), 2000);
+                      if (await copyToClipboard(shareUrl)) {
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 2000);
+                      }
                     }}
                     className="dock-btn inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-700"
                   >

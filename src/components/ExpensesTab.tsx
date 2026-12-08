@@ -2,23 +2,18 @@
 
 import { useMemo, useState } from "react";
 import {
-  Bed,
   BookmarkCheck,
   Calendar,
-  Car,
-  Compass,
   Edit3,
   MapPin,
   Plus,
   Receipt,
   Search,
   ShieldAlert,
-  ShoppingBag,
-  Tag,
   Trash2,
-  Utensils,
   X,
 } from "lucide-react";
+import CategoryIcon from "./CategoryIcon";
 import {
   CATEGORY_META,
   formatMoney,
@@ -43,23 +38,6 @@ interface ExpensesTabProps {
   onOpenAdd: () => void;
   onEditExpense: (expense: Expense) => void;
   onAction: (action: TripAction) => Promise<void>;
-}
-
-function CategoryBadgeIcon({ cat }: { cat: ExpenseCategory }) {
-  switch (cat) {
-    case "stay":
-      return <Bed className="h-3.5 w-3.5" />;
-    case "food":
-      return <Utensils className="h-3.5 w-3.5" />;
-    case "transport":
-      return <Car className="h-3.5 w-3.5" />;
-    case "activities":
-      return <Compass className="h-3.5 w-3.5" />;
-    case "shopping":
-      return <ShoppingBag className="h-3.5 w-3.5" />;
-    default:
-      return <Tag className="h-3.5 w-3.5" />;
-  }
 }
 
 export default function ExpensesTab({
@@ -268,7 +246,7 @@ export default function ExpensesTab({
                     <div
                       className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${catMeta.bgClass} ${catMeta.textClass}`}
                     >
-                      <CategoryBadgeIcon cat={exp.category} />
+                      <CategoryIcon category={exp.category} className="h-3.5 w-3.5" />
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">

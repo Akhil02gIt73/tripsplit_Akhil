@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim() || "";
-  if (!q) {
+  if (!q || q.length > 120) {
     return NextResponse.json(
-      { found: false, error: "Missing query parameter 'q'" },
+      { found: false, error: "Query parameter 'q' must be between 1 and 120 characters." },
       { status: 400 }
     );
   }

@@ -14,6 +14,8 @@ import {
 import { applyTripAction } from "../mutations";
 import { resolveStopBilingual } from "../travelGuide";
 import { clearGeocodeCache, queryNominatim } from "../geocoding";
+import { buildTripDocument } from "../tripFactory";
+import { assertValidCoordinates, escapeHtml } from "../utils";
 import {
   insertStopAtIndex,
   removeStopById,
@@ -560,5 +562,59 @@ describe("TripSplit Deterministic Finance & Edge Cases (Spec Section 5)", () => 
     expect(berlinStop.lng).toBe(13.405);
     const lastLeg = trip.legs[trip.legs.length - 1];
     expect(lastLeg.distanceKm).toBeGreaterThan(5000);
+  });
+
+  it("Code Quality & Security: HTML escaping, server coordinate bounds, and unified trip factory", async () => {
+    // 1. HTML sanitization prevents XSS in Leaflet map markers & popups
+    expect(escapeHtml(`<img src=x onerror="alert('xss')"> & test`)).toBe(
+      "&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt; &amp; test"
+    );
+
+    // 2. Server-side coordinate bounds enforced on mutations
+    expect(() => assertValidCoordinates(26.9124, 75.7873)).not.toThrow();
+    expect(() => assertValidCoordinates(95, 10)).toThrow(/Invalid coordinates/);
+    expect(() => assertValidCoordinates(10, -200)).toThrow(/Invalid coordinates/);
+
+    const trip = createRajasthanDemoTrip();
+    expect(() =>
+      applyTripAction(trip, {
+        type: "INSERT_STOP",
+        actorId: "mem_aman",
+        payload: {
+          insertIndex: 1,
+          name: "Invalid Stop",
+          lat: 120,
+          lng: 75,
+          arrivalAt: "2026-12-02T10:00",
+          departureAt: "2026-12-02T12:00",
+          durationLabel: "2h",
+          notes: "",
+        },
+      })
+    ).toThrow(/Invalid coordinates/);
+
+    // 3. Shared tripFactory produces complete, geocoded trips consistently
+    const built = await buildTripDocument(
+      {
+        name: "Euro Rail",
+        origin: "Berlin",
+        intermediateStops: ["Munich"],
+        destination: "Rome",
+        startDate: "2026-12-10",
+        endDate: "2026-12-16",
+        currency: "EUR",
+        creatorName: "Aman",
+      },
+      async (city) =>
+        city === "Berlin"
+          ? { lat: 52.52, lng: 13.405, source: "nominatim" }
+          : null
+    );
+    expect(built.stops.map((s) => s.name)).toEqual(["Berlin", "Munich", "Rome"]);
+    expect(built.stops[0].lat).toBe(52.52);
+    expect(built.stops[1].regionalName).toBe("München");
+    expect(built.stops[2].regionalName).toBe("Roma");
+    expect(built.legs).toHaveLength(2);
+    expect(built.joinCode).toHaveLength(6);
   });
 });

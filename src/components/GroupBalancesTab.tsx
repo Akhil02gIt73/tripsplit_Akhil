@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { formatMoney } from "@/lib/finance";
+import { copyToClipboard } from "@/lib/utils";
 import type { Trip, TripAnalysis, TripMember } from "@/lib/types";
 import type { TripAction } from "@/lib/mutations";
 
@@ -78,17 +79,13 @@ export default function GroupBalancesTab({
       : `/join/${trip.joinCode}`;
 
   const copyText = async (text: string, which: "link" | "code") => {
-    try {
-      await navigator.clipboard.writeText(text);
-      if (which === "link") {
-        setCopiedLink(true);
-        setTimeout(() => setCopiedLink(false), 2000);
-      } else {
-        setCopiedCode(true);
-        setTimeout(() => setCopiedCode(false), 2000);
-      }
-    } catch {
-      // ignore clipboard errors
+    if (!(await copyToClipboard(text))) return;
+    if (which === "link") {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
     }
   };
 

@@ -3,19 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Bed,
-  Car,
   Check,
-  Compass,
   Edit3,
   Lock,
   Receipt,
   ShieldAlert,
-  ShoppingBag,
-  Tag,
-  Utensils,
   X,
 } from "lucide-react";
+import CategoryIcon from "./CategoryIcon";
 import {
   CATEGORY_META,
   CURRENCY_META,
@@ -54,23 +49,6 @@ const CATEGORIES: ExpenseCategory[] = [
   "shopping",
   "other",
 ];
-
-function CategoryIcon({ cat }: { cat: ExpenseCategory }) {
-  switch (cat) {
-    case "stay":
-      return <Bed className="h-4 w-4" />;
-    case "food":
-      return <Utensils className="h-4 w-4" />;
-    case "transport":
-      return <Car className="h-4 w-4" />;
-    case "activities":
-      return <Compass className="h-4 w-4" />;
-    case "shopping":
-      return <ShoppingBag className="h-4 w-4" />;
-    default:
-      return <Tag className="h-4 w-4" />;
-  }
-}
 
 export default function ExpenseModal({
   trip,
@@ -402,7 +380,7 @@ export default function ExpenseModal({
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    <CategoryIcon cat={cat} />
+                    <CategoryIcon category={cat} />
                     <span>{meta.label.split(" ")[0]}</span>
                   </button>
                 );

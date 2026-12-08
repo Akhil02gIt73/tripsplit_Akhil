@@ -8,6 +8,7 @@ import {
 } from "./route";
 import { lookupCityGuide } from "./travelGuide";
 import { AVATAR_COLORS } from "./demoData";
+import { assertValidCoordinates, generateId } from "./utils";
 import type {
   ActivityEvent,
   Announcement,
@@ -236,8 +237,7 @@ export type TripAction =
     };
 
 function uid(prefix: string): string {
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+  return generateId(prefix);
 }
 
 function addActivity(
@@ -400,6 +400,7 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
       const actor = getActor(current, action.actorId);
       const name = action.payload.name.trim();
       if (!name) throw new Error("Stop name is required.");
+      assertValidCoordinates(action.payload.lat, action.payload.lng);
       const guide = lookupCityGuide(name);
       const stopData: Omit<RouteStop, "order"> = {
         id: uid("stop"),
@@ -437,6 +438,7 @@ export function applyTripAction(current: Trip, action: TripAction): Trip {
       const actor = getActor(current, action.actorId);
       const name = action.payload.name.trim();
       if (!name) throw new Error("Stop name is required.");
+      assertValidCoordinates(action.payload.lat, action.payload.lng);
       const guide = lookupCityGuide(name);
       const stops = current.stops.map((s) =>
         s.id === action.payload.stopId

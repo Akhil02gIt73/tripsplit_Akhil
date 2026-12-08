@@ -6,6 +6,15 @@ import type { RouteLeg, RouteStop } from "@/lib/types";
 import { TRAVEL_MODE_META } from "@/lib/route";
 import { lookupCityGuide, resolveStopBilingual } from "@/lib/travelGuide";
 import { geocodeStopClient } from "@/lib/geocoding";
+import {
+  DEFAULT_MAP_CENTER,
+  MAP_MAX_ZOOM,
+  MAP_MIN_ZOOM,
+  MAP_STYLES,
+  resolveStopCoordinates,
+  type MapStyleId,
+} from "@/lib/mapConfig";
+import { escapeHtml } from "@/lib/utils";
 import "leaflet/dist/leaflet.css";
 
 interface RouteMapProps {
@@ -17,26 +26,8 @@ interface RouteMapProps {
   onFullscreenChange?: (isFullscreen: boolean) => void;
 }
 
-type MapStyleId = "osm" | "topo";
-
-const MAP_STYLES: Record<
-  MapStyleId,
-  { label: string; url: string; attribution: string }
-> = {
-  osm: {
-    label: "Street",
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
-  },
-  topo: {
-    label: "Terrain",
-    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap",
-  },
-};
-
-const MIN_ZOOM = 2;
-const MAX_ZOOM = 16;
+const MIN_ZOOM = MAP_MIN_ZOOM;
+const MAX_ZOOM = MAP_MAX_ZOOM;
 
 export default function RouteMap({
   stops,
@@ -149,7 +140,7 @@ export default function RouteMap({
           scrollWheelZoom: true,
           minZoom: MIN_ZOOM,
           maxZoom: MAX_ZOOM,
-        }).setView([26.4, 75.1], 6);
+        }).setView(DEFAULT_MAP_CENTER, 6);
 
         const style = MAP_STYLES[mapStyle];
         tileLayerRef.current = L.tileLayer(style.url, {
@@ -180,12 +171,9 @@ export default function RouteMap({
       const stopCoords = new Map<string, [number, number]>();
 
       for (const s of sortedStops) {
-        const guide = lookupCityGuide(s.name);
-        const fallback = resolvedCoords[s.id];
-        const lat = s.lat ?? guide?.lat ?? fallback?.[0];
-        const lng = s.lng ?? guide?.lng ?? fallback?.[1];
-        if (typeof lat === "number" && typeof lng === "number") {
-          stopCoords.set(s.id, [lat, lng]);
+        const coords = resolveStopCoordinates(s, resolvedCoords);
+        if (coords) {
+          stopCoords.set(s.id, coords);
         }
       }
 
@@ -247,9 +235,19 @@ export default function RouteMap({
               ? "#1a5fec"
               : "#0f172a";
 
-        const labelText = bilingual.regionalName
-          ? `${bilingual.englishName} <span style="color:#64748b;font-weight:600;">· ${bilingual.regionalName}</span>`
-          : bilingual.englishName;
+        const safeEnglish = escapeHtml(bilingual.englishName);
+        const safeRegional = bilingual.regionalName
+          ? escapeHtml(bilingual.regionalName)
+          : null;
+        const safeLang = bilingual.languageLabel
+          ? escapeHtml(bilingual.languageLabel)
+          : null;
+        const safeDuration = escapeHtml(stop.durationLabel || "Stop");
+        const safeNotes = stop.notes ? escapeHtml(stop.notes) : null;
+
+        const labelText = safeRegional
+          ? `${safeEnglish} <span style="color:#64748b;font-weight:600;">· ${safeRegional}</span>`
+          : safeEnglish;
 
         const labelHtml = isVeryCloseToPrev
           ? `<div style="display:flex;flex-direction:row-reverse;align-items:center;gap:4px;transform:translate(calc(-100% + 14px),-14px);">
@@ -270,10 +268,10 @@ export default function RouteMap({
         const marker = L.marker(coords, { icon }).addTo(group);
         marker.bindPopup(
           `<div style="min-width:165px;">
-            <strong style="font-size:13px;">#${idx + 1} ${bilingual.englishName}</strong>
-            ${bilingual.regionalName ? `<div style="font-size:11px;color:#1a5fec;font-weight:600;">${bilingual.regionalName}${bilingual.languageLabel ? ` (${bilingual.languageLabel})` : ""}</div>` : ""}
-            <div style="font-size:11px;color:#475569;margin-top:2px;">${stop.durationLabel || "Stop"}</div>
-            ${stop.notes ? `<div style="font-size:11px;color:#334155;margin-top:4px;">${stop.notes}</div>` : ""}
+            <strong style="font-size:13px;">#${idx + 1} ${safeEnglish}</strong>
+            ${safeRegional ? `<div style="font-size:11px;color:#1a5fec;font-weight:600;">${safeRegional}${safeLang ? ` (${safeLang})` : ""}</div>` : ""}
+            <div style="font-size:11px;color:#475569;margin-top:2px;">${safeDuration}</div>
+            ${safeNotes ? `<div style="font-size:11px;color:#334155;margin-top:4px;">${safeNotes}</div>` : ""}
           </div>`
         );
         marker.on("click", () => onSelectStop?.(stop.id));
