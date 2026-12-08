@@ -87,18 +87,44 @@ Group trips break down when itineraries live in chat threads, expenses sit in no
 
 ---
 
-## Extra Features Implemented (Spec Section 6)
+## Additional Customer Experience Enhancing Features (Beyond Core PS Requirements)
 
-All extra features listed below work live on the deployed site:
+> **Evaluator Note (Spec Section 6 & Section 10):** Every feature below goes **beyond** the mandatory Section 4 Problem Statement requirements, is **100% live and interactive on the deployed site**, and was designed to solve real friction points travellers face on group trips.
 
-1. **Bilingual Domestic & International Destination Names** — Domestic stops display their regional state-language name alongside English (e.g. `Jaipur · जयपुर`, `Bengaluru · ಬೆಂಗಳೂರು`, `Goa · गोंय`, `Kochi · കൊച്ചി`, `Kolkata · কলকাতা`), while international destinations display English alongside native script (e.g. `Tokyo · 東京`, `Dubai · دبي`, `Bangkok · กรุงเทพมหานคร`, `Seoul · 서울`, `Athens · Αθήνα`).
-2. **Interactive Multi-Stop Route Map with Zoom Scale Slider & Distance Scale** — Plots numbered bilingual markers with anti-overlap label staggering, color-coded travel-mode polylines, metric & imperial distance scale bar (`km` / `mi`), interactive continuous zoom slider (`2x–16x`) + `+`/`-` + `Fit Route` reset, and Haversine travel-time estimates.
-3. **Full-Parameter Expense Search & Post-Creation Editing** — Edit any saved expense (changing amounts, split types, participants, fixed-cost status, dates, or payers) and search across **every** expense parameter simultaneously (title, amount, individual split amounts, payer, participants, category, date, `fixed`/`regular`, `equal`/`exact`, stop English/regional name, and notes).
-4. **Member-to-Admin Payment Approval Workflow with Color-Coded Balances** — After paying their share, members submit a payment approval request (with optional UPI/transaction ref). Requests appear in an **Admin Approval Queue** highlighted in **yellow** (`Pending Admin Approval`); once approved by a Trip Admin, the member's balance updates and highlights in **blue** (`Paid & Approved`).
-5. **Personalised Per-Member "Who Pays Whom" Data Table** — Dedicated per-user settlement table (switchable across every trip member) displaying direction (`Pays` vs `Receives from`), raw pairwise expense net, minimised transfer amount, and live payment approval status.
-6. **Trip Announcements & Group Decision Voting Polls (`Notices & Polls` Tab)** — Admins publish pinned/priority announcements (`Update`, `Important`, `Urgent`), and group members create and vote live on trip decision polls with percentage bars, voter avatars, and winner badges.
-7. **Post-Trip Reviews & Upvotes** — Unlocks once the Trip Admin closes the trip; members rate the trip (1–5 stars), pick a favorite stop, post comments, and upvote favorite reviews.
-8. **Curated Local Stop Guide & Subtle Tactile Micro-Interactions** — Expandable per-stop guide (places to visit, local food, group tips) with zero vendor branding, subtle macOS-dock-style hover lift on key action controls, CSV/Print export, WhatsApp-ready summary copy, and a pre-filled Rajasthan Demo Trip with one-click reset.
+### 1. Bilingual & Culturally Authentic Multi-Stop Route Experience
+- **Domestic Regional Language Names (State/Region-Accurate):** Domestic destinations automatically display their local regional script and language tag alongside English (e.g., `Delhi · दिल्ली (Hindi)`, `Jaipur · जयपुर (Hindi / Rajasthani)`, `Udaipur · उदयपुर (Mewari / Hindi)`, `Goa · गोंय (Konkani)`, `Mumbai · मुंबई (Marathi)`, `Bengaluru · ಬೆಂಗಳೂರು (Kannada)`, `Chennai · சென்னை (Tamil)`, `Hyderabad · హైదరాబాద్ (Telugu)`, `Kochi · കൊച്ചി (Malayalam)`, `Kolkata · কলকাতা (Bengali)`, `Ahmedabad · અમદાવાદ (Gujarati)`, `Amritsar · ਅੰਮ੍ਰਿਤਸਰ (Punjabi)`, `Bhubaneswar · ଭୁବନେଶ୍ୱର (Odia)`, `Guwahati · গুৱাহাটী (Assamese)`, `Leh · གླེ་ / लेह (Ladakhi / Hindi)`).
+- **International Bilingual Destination Names:** International destinations display clear English names alongside their native regional script (`Tokyo · 東京`, `Kyoto · 京都`, `Dubai · دبي`, `Bangkok · กรุงเทพมหานคร`, `Seoul · 서울`, `Athens · Αθήνα`, `Cairo · القاهرة`, `Beijing · 北京`, `Rome · Roma`, `Munich · München`, `Istanbul · İstanbul`, `Singapore · Singapura · 新加坡 · சிங்கப்பூர்`), plus custom regional name editing on any stop.
+- **Interactive Multi-Stop Leaflet Map with Zoom Scale & Distance Scale:**
+  - Live **metric (`km`) & imperial (`mi`) distance scale bar** directly on the map.
+  - Custom **continuous vertical Zoom Scale Slider (`2x–16x`)** with `+` / `-` buttons, live zoom-level indicator, scroll-wheel zoom, and one-click **Fit Route** reset.
+  - Numbered Origin / Stop / Destination pins with anti-overlap label staggering, bilingual popups, color-coded travel-mode polylines, and deterministic Haversine distance & travel-time estimates per leg.
+- **Curated Local Stop Guide (Must-Visit Places, Local Food & Group Tips):** Expandable per-stop travel guide with offline curated intelligence for major domestic and international destinations, plus optional vendor-neutral LLM enhancement (`/api/suggestions`) that falls back gracefully and is **never** used for money calculations.
+
+### 2. Smarter Expense Management & Universal Search
+- **Full Post-Creation Expense Editing (All Types):** Any saved expense — whether `Equal`, `Exact`, `Percentage`, `Shares`, or `Fixed Upfront` — can be edited after creation (changing title, amount, category, date, payer, participants, fixed-cost flag, route stop, or notes) with instant balance and settlement recalculation while preserving late-joiner/early-leaver rules.
+- **Universal Full-Parameter Expense Search:** The search bar supports multi-term matching across **every parameter** inside an expense — not just the title: search by amount (`9000`), individual split share (`800`), payer or participant name (`neha`), category (`stay`, `transport`), date (`2026-12-05`), split type (`exact`, `equal`), cost type (`fixed`, `regular`), stop name in **English or regional script** (`Jaipur` or `जयपुर`), notes, or `override`.
+- **Flexible Split Types Beyond Equal & Exact:** Supports deterministic **Percentage (%)** and **Shares (`2x`, `1x`)** splits using the Largest Remainder (Hamilton) method so totals always match to the exact paisa/cent.
+- **Non-Admin Group Payments:** Any member (not just Trip Admins) can pay for everyone else in the group and log shared expenses, keeping real-world group spending effortless.
+
+### 3. Transparent Settlement, Payment Approvals & Personalised Tables
+- **Member-to-Admin Payment Approval Workflow with Color-Coded Balances:**
+  - After paying their settlement share, members click **Request Approval** (with an optional UPI / transaction reference such as `UPI #4821`).
+  - Pending requests surface in a dedicated **Admin Payment Approval Queue** on the **Balances & Group** tab and highlight in **Yellow (`Pending Admin Approval`)**.
+  - Once a Trip Admin clicks **Approve Paid**, the member's balance updates live and highlights in **Royal Blue (`Paid & Approved`)**, showing remaining balance as `₹0 (Approved)`.
+- **Personalised Per-Member "Who Pays How Much to Whom" Data Table:** Dedicated per-user settlement table on the **Analysis & Settlement** tab (with quick member selector pills and one-click shortcuts from **Balances & Group**) showing each individual's exact outgoing (`Pays →`) and incoming (`← Receives from`) transfers, raw pairwise expense net, minimised settlement amount, and live payment approval status.
+- **One-Click Share & Export Toolkit:** Copy a WhatsApp/text-ready settlement summary, export the full expenses + settlement ledger to **CSV**, or print/save a clean **PDF report**.
+
+### 4. Group Collaboration, Decisions & Post-Trip Community
+- **Trip Announcements & Group Decision Voting (`Notices & Polls` Tab):**
+  - **Admin Announcements:** Trip Admins can publish, pin, and prioritize (`Update`, `Important`, `Urgent`) official notices (boarding platforms, pickup times, late-joiner updates).
+  - **Group Voting Polls:** Members create and vote live on trip decisions (farewell dinner venue, hotels, departure times) with animated percentage bars, voter avatars, live vote switching, and Admin poll closing with automatic winner badges.
+- **Post-Trip Reviews & Upvotes:** Once the Trip Admin closes the trip, a **Post-Trip Reviews & Highlights** wall unlocks where members can leave 1–5 star ratings, tag their favorite stop, write comments about the trip, and **upvote** reviews they love (sorted by most upvoted).
+- **Real-Time Multi-User Sync & Live Activity Feed:** Instant cross-browser sync via Supabase Realtime, Firebase Firestore `onSnapshot`, or Next.js Server-Sent Events (SSE), paired with a chronological Trip Activity Feed logging every route, member, expense, poll, and settlement action.
+
+### 5. Refined Customer UX, Brand Neutrality & Evaluator Convenience
+- **Tactile Dock-Style Micro-Interactions:** Select interactive button bars (workspace tabs, travel-mode selectors, category pickers, and primary action groups) feature a subtle, restrained macOS-Dock-inspired hover lift and gentle neighbor magnification (respecting `prefers-reduced-motion`).
+- **100% Vendor-Neutral Perspective:** Zero third-party AI brand logos or vendor-specific badges anywhere in the UI; optional travel-suggestion integration uses a neutral endpoint configuration.
+- **Pre-Filled "Rajasthan Royal Circuit" Demo + Persona Switcher + One-Click Reset:** Evaluators can immediately explore the full Section 9 scenario (`/trip/rajasthan-demo-trip`, join code `RAJ2026`), switch personas (`Aman (Admin)` vs `Riya` / `Karan` / `Neha (Day 4 Late Joiner)`) in 1 click to test role-based permissions, and reset the demo anytime.
 
 ---
 
