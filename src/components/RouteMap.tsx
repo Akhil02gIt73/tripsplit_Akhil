@@ -14,6 +14,7 @@ interface RouteMapProps {
   selectedStopId?: string | null;
   onSelectStop?: (stopId: string) => void;
   onBackToRoute?: () => void;
+  onFullscreenChange?: (isFullscreen: boolean) => void;
 }
 
 type MapStyleId = "osm" | "topo";
@@ -43,6 +44,7 @@ export default function RouteMap({
   selectedStopId,
   onSelectStop,
   onBackToRoute,
+  onFullscreenChange,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
@@ -56,8 +58,9 @@ export default function RouteMap({
     Record<string, [number, number]>
   >({});
 
-  // Handle Escape key, body scroll lock, and Leaflet tile resize on fullscreen toggle
+  // Handle Escape key, body scroll lock, parent z-index sync, and Leaflet tile resize on fullscreen toggle
   useEffect(() => {
+    onFullscreenChange?.(isFullscreen);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isFullscreen) {
         setIsFullscreen(false);
@@ -98,7 +101,7 @@ export default function RouteMap({
       cancelAnimationFrame(raf);
       clearTimeout(timer);
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, onFullscreenChange]);
 
   // Auto-geocode any stop lacking explicit lat/lng and not in CITY_DIRECTORY
   useEffect(() => {
@@ -529,6 +532,21 @@ export default function RouteMap({
             )}
           </button>
         </div>
+
+        {/* Lower-left Back to Route & Map Button in Fullscreen Mode */}
+        {isFullscreen && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsFullscreen(false);
+              onBackToRoute?.();
+            }}
+            className="dock-btn absolute bottom-14 left-4 z-[500] inline-flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-bold text-white shadow-xl backdrop-blur hover:border-brand-500 hover:bg-brand-600"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Route &amp; Map
+          </button>
+        )}
 
         {/* Fullscreen Quick-Jump Stop Bar along bottom center */}
         {isFullscreen && sortedStopsForBar.length > 0 && (

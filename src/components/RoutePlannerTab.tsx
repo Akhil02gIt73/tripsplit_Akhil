@@ -87,6 +87,7 @@ export default function RoutePlannerTab({
   const [selectedStopId, setSelectedStopId] = useState<string | null>(
     sortedStops[1]?.id ?? sortedStops[0]?.id ?? null
   );
+  const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [expandedGuideId, setExpandedGuideId] = useState<string | null>(
     sortedStops[1]?.id ?? null
   );
@@ -623,12 +624,13 @@ export default function RoutePlannerTab({
 
       {/* Right: Live Interactive Map & Route Summary */}
       <div className="space-y-4 lg:col-span-5">
-        <div className="lg:sticky lg:top-24">
+        <div className={isMapFullscreen ? "relative z-50" : "lg:sticky lg:top-24"}>
           <RouteMap
             stops={sortedStops}
             legs={trip.legs}
             selectedStopId={selectedStopId}
             onSelectStop={setSelectedStopId}
+            onFullscreenChange={setIsMapFullscreen}
           />
 
           {/* Mode Breakdown Legend */}
