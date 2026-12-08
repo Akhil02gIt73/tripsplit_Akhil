@@ -13,22 +13,17 @@ interface RouteMapProps {
   legs: RouteLeg[];
   selectedStopId?: string | null;
   onSelectStop?: (stopId: string) => void;
+  onBackToRoute?: () => void;
 }
 
-type MapStyleId = "voyager" | "osm" | "topo";
+type MapStyleId = "osm" | "topo";
 
 const MAP_STYLES: Record<
   MapStyleId,
-  { label: string; url: string; attribution: string; subdomains?: string }
+  { label: string; url: string; attribution: string }
 > = {
-  voyager: {
-    label: "Clean Map",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-    subdomains: "abcd",
-  },
   osm: {
-    label: "Street (OSM)",
+    label: "Street",
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution: "&copy; OpenStreetMap contributors",
   },
@@ -47,6 +42,7 @@ export default function RouteMap({
   legs,
   selectedStopId,
   onSelectStop,
+  onBackToRoute,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
@@ -55,7 +51,7 @@ export default function RouteMap({
   const boundsRef = useRef<[number, number][]>([]);
   const [zoomLevel, setZoomLevel] = useState(6);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [mapStyle, setMapStyle] = useState<MapStyleId>("voyager");
+  const [mapStyle, setMapStyle] = useState<MapStyleId>("osm");
   const [resolvedCoords, setResolvedCoords] = useState<
     Record<string, [number, number]>
   >({});
@@ -156,17 +152,8 @@ export default function RouteMap({
         tileLayerRef.current = L.tileLayer(style.url, {
           attribution: style.attribution,
           maxZoom: 18,
-          ...(style.subdomains ? { subdomains: style.subdomains } : {}),
           crossOrigin: true,
         }).addTo(mapRef.current);
-
-        let errorCount = 0;
-        tileLayerRef.current.on("tileerror", () => {
-          errorCount += 1;
-          if (errorCount === 4 && mapStyle !== "osm") {
-            setMapStyle("osm");
-          }
-        });
 
         // Real metric + imperial distance scale bar on the map
         L.control
@@ -311,18 +298,6 @@ export default function RouteMap({
     };
   }, [stops, legs, selectedStopId, onSelectStop, resolvedCoords]);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      mapRef.current?.invalidateSize();
-    });
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-    };
-  }, []);
-
   // Swap tile layer cleanly whenever the user switches map background style
   useEffect(() => {
     const map = mapRef.current;
@@ -337,7 +312,6 @@ export default function RouteMap({
       tileLayerRef.current = L.tileLayer(style.url, {
         attribution: style.attribution,
         maxZoom: 18,
-        ...(style.subdomains ? { subdomains: style.subdomains } : {}),
         crossOrigin: true,
       }).addTo(mapRef.current);
       tileLayerRef.current.bringToBack();
@@ -419,11 +393,14 @@ export default function RouteMap({
           {isFullscreen && (
             <button
               type="button"
-              onClick={() => setIsFullscreen(false)}
+              onClick={() => {
+                setIsFullscreen(false);
+                onBackToRoute?.();
+              }}
               className="dock-btn inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Route
+              Back to Route &amp; Map
             </button>
           )}
           <div>
